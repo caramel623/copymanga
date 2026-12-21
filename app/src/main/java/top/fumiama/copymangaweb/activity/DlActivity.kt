@@ -51,6 +51,8 @@ class DlActivity : ToolsBoxActivity() {
     private var btnw = 0
     @Volatile
     private var canDl = false
+    @Volatile
+    private var downloadWorkerActive = false
     private lateinit var mangaDlTools: MangaDlTools
     val dlRecord by lazy { DlRecordStore(filesDir) }
     private var sweptCheckpoints = false
@@ -67,6 +69,7 @@ class DlActivity : ToolsBoxActivity() {
         InsetsTools.applySafeContentInsets(this, mBinding.root)
         wm?.get()?.saveUrlsOnly = true
         mangaDlTools = MangaDlTools(this)
+        DownloadService.timeoutListener = { if (canDl) pauseDownload() }
         mBinding.dwh.apply { post {
             settings.userAgentString = getString(R.string.pc_ua)
             webChromeClient = WebChromeClient()
@@ -80,7 +83,10 @@ class DlActivity : ToolsBoxActivity() {
 
     override fun onDestroy() {
         wm?.get()?.saveUrlsOnly = false
+        canDl = false
+        haveDlStarted = false
         wmdlt?.get()?.exit = true
+        DownloadService.timeoutListener = null
         DownloadService.stop(this)
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -162,16 +168,25 @@ class DlActivity : ToolsBoxActivity() {
         }
     }
 
+    private fun pauseDownload() {
+        canDl = false
+        haveDlStarted = false
+        mangaDlTools.exit = true
+        DownloadService.stop(this)
+        setDownloadUiState()
+    }
+
     private fun toggleDownload() {
         if (checkedChapter == 0) return
         mBinding.dldlbar.pdwn.progress = 0
         if (canDl) {
-            canDl = false
-            haveDlStarted = false
-            mangaDlTools.exit = true
-            DownloadService.stop(this)
-            setDownloadUiState()
+            pauseDownload()
         } else {
+            if (downloadWorkerActive) {
+                Toast.makeText(this, "下載仍在停止中，請稍後再試", Toast.LENGTH_SHORT).show()
+                return
+            }
+            downloadWorkerActive = true
             mangaDlTools.exit = false
             haveDlStarted = true
             canDl = true
@@ -199,7 +214,14 @@ class DlActivity : ToolsBoxActivity() {
                         runOnUiThread { Toast.makeText(this, "載入章節失敗，請重試", Toast.LENGTH_SHORT).show() }
                     }
                 } finally {
+                    if (!isFinishing && !isDestroyed) {
+                        canDl = false
+                        haveDlStarted = false
+                        handler.sendEmptyMessage(8)
+                        setDownloadUiState()
+                    }
                     DownloadService.stop(this)
+                    downloadWorkerActive = false
                 }
             }.start()
         }
@@ -245,7 +267,7 @@ class DlActivity : ToolsBoxActivity() {
     }
 
     private fun resumePendingDownloads() {
-        if (haveDlStarted || canDl || tbtnlist.isEmpty()) return
+        if (haveDlStarted || canDl || downloadWorkerActive || tbtnlist.isEmpty()) return
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         Thread {
             var swept = 0
@@ -262,7 +284,7 @@ class DlActivity : ToolsBoxActivity() {
     }
 
     private fun applyPendingDownloads(hashes: Set<String>) {
-        if (haveDlStarted || canDl) return
+        if (haveDlStarted || canDl || downloadWorkerActive) return
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val pending = tbtnlist.filter { it.hash in hashes }
         if (pending.isEmpty()) return
@@ -279,6 +301,7 @@ class DlActivity : ToolsBoxActivity() {
         handler.sendEmptyMessage(9)
         setDownloadUiState()
         Toast.makeText(this, "發現未完成下載，正在從暫存進度恢復", Toast.LENGTH_LONG).show()
+        downloadWorkerActive = true
         Thread {
             try {
                 pending.forEach { chapter ->
@@ -286,11 +309,14 @@ class DlActivity : ToolsBoxActivity() {
                     downloadChapterPages(chapter)
                 }
             } finally {
-                haveDlStarted = false
-                if (canDl) canDl = false
-                handler.sendEmptyMessage(8)
-                setDownloadUiState()
+                if (!isFinishing && !isDestroyed) {
+                    haveDlStarted = false
+                    canDl = false
+                    handler.sendEmptyMessage(8)
+                    setDownloadUiState()
+                }
                 DownloadService.stop(this)
+                downloadWorkerActive = false
             }
         }.start()
     }

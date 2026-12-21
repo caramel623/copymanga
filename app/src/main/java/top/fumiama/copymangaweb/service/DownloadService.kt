@@ -22,6 +22,7 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureChannel(this)
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "正在下載"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "準備下載…"
         val current = intent?.getIntExtra(EXTRA_CURRENT, 0) ?: 0
@@ -46,6 +47,7 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        runCatching { timeoutListener?.invoke() }
         stopSelf()
     }
 
@@ -69,6 +71,9 @@ class DownloadService : Service() {
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_CURRENT = "current"
         private const val EXTRA_TOTAL = "total"
+
+        @Volatile
+        var timeoutListener: (() -> Unit)? = null
 
         private fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

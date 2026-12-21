@@ -19,6 +19,8 @@ class DlHandler(activity: DlActivity, looper: Looper) : Handler(looper) {
     @SuppressLint("SetTextI18n")
     override fun handleMessage(msg: Message) {
         super.handleMessage(msg)
+        val activity = d ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
         when (msg.what) {
             -2 -> d?.setLayouts()
             1 -> {
