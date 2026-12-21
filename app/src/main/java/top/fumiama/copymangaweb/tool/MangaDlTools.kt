@@ -19,6 +19,7 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.OutputStream
 
 class MangaDlTools(activity: DlActivity) {
+    @Volatile
     var exit = false
     private val sem = Semaphore(1)
     private val da = WeakReference(activity)
@@ -49,7 +50,7 @@ class MangaDlTools(activity: DlActivity) {
     }
 
     fun dlChapterUrl(url: String): Boolean {
-        val acquired = try { sem.tryAcquire(30, TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
+        val acquired = try { acquireSemaphore(30_000L) } catch (_: InterruptedException) { false }
         if (!acquired) {
             val index = chaptersCount++
             p[url.substringAfterLast("/")] = index.toString()
@@ -66,9 +67,19 @@ class MangaDlTools(activity: DlActivity) {
         return true
     }
 
+    private fun acquireSemaphore(timeoutMs: Long): Boolean {
+        var remaining = timeoutMs
+        while (!exit && remaining > 0) {
+            val chunk = minOf(250L, remaining)
+            if (sem.tryAcquire(chunk, TimeUnit.MILLISECONDS)) return true
+            remaining -= chunk
+        }
+        return false
+    }
+
     fun waitChapterUrlsReady(): Boolean {
         return try {
-            if (sem.tryAcquire(5, TimeUnit.MINUTES)) {
+            if (acquireSemaphore(TimeUnit.MINUTES.toMillis(5))) {
                 sem.release()
                 true
             } else false
@@ -139,7 +150,9 @@ class MangaDlTools(activity: DlActivity) {
                             activity.toolsBox.resolution.wrap(images[i])
                         )
                         candidates.any { u ->
+                            if (exit) return@any false
                             dl.getHttpContent(u, SiteConfig.get(activity), activity.getString(R.string.pc_ua), cookie)?.let { data ->
+                                if (exit) return@let null
                                 val part = File(stagedImage.parentFile, "${stagedImage.name}.part")
                                 part.writeBytes(data)
                                 if (stagedImage.exists()) stagedImage.delete()

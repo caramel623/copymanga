@@ -101,8 +101,10 @@ class DlActivity : ToolsBoxActivity() {
         mangaDlTools.allocateChapterUrls(checkedChapter)
         var ok = true
         for (i in tbtnlist) {
+            if (mangaDlTools.exit) return false
             if (i.isChecked && !mangaDlTools.dlChapterUrl(i.url.toString())) ok = false
         }
+        if (mangaDlTools.exit) return false
         return ok && mangaDlTools.waitChapterUrlsReady()
     }
 
@@ -131,10 +133,6 @@ class DlActivity : ToolsBoxActivity() {
                 break
             }
         }
-        haveDlStarted = false
-        if (canDl) canDl = false
-        handler.sendEmptyMessage(8)     //set dl card color to blue
-        setDownloadUiState()
     }
 
     @SuppressLint("SetTextI18n")
@@ -207,11 +205,7 @@ class DlActivity : ToolsBoxActivity() {
                         runOnUiThread { updateProgressBar(0, imageCount) }
                         dlThread { downloadChapterPages(it) }
                     } else {
-                        canDl = false
-                        haveDlStarted = false
-                        handler.sendEmptyMessage(8)     //set dl card color to blue
-                        setDownloadUiState()
-                        runOnUiThread { Toast.makeText(this, "載入章節失敗，請重試", Toast.LENGTH_SHORT).show() }
+                        if (canDl) runOnUiThread { Toast.makeText(this, "載入章節失敗，請重試", Toast.LENGTH_SHORT).show() }
                     }
                 } finally {
                     if (!isFinishing && !isDestroyed) {
@@ -220,7 +214,7 @@ class DlActivity : ToolsBoxActivity() {
                         handler.sendEmptyMessage(8)
                         setDownloadUiState()
                     }
-                    DownloadService.stop(this)
+                    if (!isDestroyed) DownloadService.stop(this)
                     downloadWorkerActive = false
                 }
             }.start()
@@ -315,7 +309,7 @@ class DlActivity : ToolsBoxActivity() {
                     handler.sendEmptyMessage(8)
                     setDownloadUiState()
                 }
-                DownloadService.stop(this)
+                if (!isDestroyed) DownloadService.stop(this)
                 downloadWorkerActive = false
             }
         }.start()

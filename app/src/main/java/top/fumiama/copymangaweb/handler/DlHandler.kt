@@ -14,6 +14,7 @@ class DlHandler(activity: DlActivity, looper: Looper) : Handler(looper) {
     private val da = WeakReference(activity)
     private val d get() = da.get()
     private var size = 0
+    private var sizeChapter = -1
     private var refreshSize = true
 
     @SuppressLint("SetTextI18n")
@@ -98,6 +99,10 @@ class DlHandler(activity: DlActivity, looper: Looper) : Handler(looper) {
         }
     }
     private fun setSize(pageNow: Int, tbtnNo: Int){
+        if (tbtnNo != sizeChapter) {
+            sizeChapter = tbtnNo
+            refreshSize = true
+        }
         if(refreshSize || size == 0) {
             size = d?.tbtnlist?.get(tbtnNo)?.hash?.let { wmdlt?.get()?.getImgsCountByHash(it) }?:0
             refreshSize = false

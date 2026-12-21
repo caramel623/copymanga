@@ -25,9 +25,7 @@ class DownloadService : Service() {
         ensureChannel(this)
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "正在下載"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "準備下載…"
-        val current = intent?.getIntExtra(EXTRA_CURRENT, 0) ?: 0
-        val total = intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0
-        val notification = buildNotification(this, title, text, current, total)
+        val notification = buildNotification(this, title, text, 0, 0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -69,8 +67,6 @@ class DownloadService : Service() {
         private const val WAKE_LOCK_TIMEOUT_MS = 6L * 60 * 60 * 1000
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
-        private const val EXTRA_CURRENT = "current"
-        private const val EXTRA_TOTAL = "total"
 
         @Volatile
         var timeoutListener: (() -> Unit)? = null
@@ -118,13 +114,11 @@ class DownloadService : Service() {
             return builder.build()
         }
 
-        fun start(context: Context, title: String, text: String, current: Int = 0, total: Int = 0) {
+        fun start(context: Context, title: String, text: String) {
             ensureChannel(context)
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_TEXT, text)
-                .putExtra(EXTRA_CURRENT, current)
-                .putExtra(EXTRA_TOTAL, total)
             runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
