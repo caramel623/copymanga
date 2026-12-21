@@ -108,11 +108,15 @@ class DlListActivity: Activity() {
     }
 
     private fun callDownloadActivity(jsonFile: File){
-        DlActivity.json = jsonFile.readText()
-        DlActivity.comicName = jsonFile.parentFile?.name?:"Null"
+        val content = jsonFile.readText()
+        val name = jsonFile.parentFile?.name?:"Null"
+        DlActivity.json = content
+        DlActivity.comicName = name
         startActivity(
             Intent(this, DlActivity::class.java)
                 .putExtra("callFromDlList", true)
+                .putExtra(DlActivity.EXTRA_JSON, content)
+                .putExtra(DlActivity.EXTRA_COMIC_NAME, name)
         )
     }
 

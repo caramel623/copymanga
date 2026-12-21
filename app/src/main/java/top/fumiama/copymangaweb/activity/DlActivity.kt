@@ -60,6 +60,8 @@ class DlActivity : ToolsBoxActivity() {
     @SuppressLint("SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent.getStringExtra(EXTRA_COMIC_NAME)?.let { comicName = it }
+        intent.getStringExtra(EXTRA_JSON)?.let { json = it }
         mBinding = ActivityDlBinding.inflate(layoutInflater)
         setContentView(mBinding.root)
         InsetsTools.applySafeContentInsets(this, mBinding.root)
@@ -473,6 +475,8 @@ class DlActivity : ToolsBoxActivity() {
 
     companion object {
         private const val REQUEST_NOTIFICATION = 100
+        const val EXTRA_COMIC_NAME = "dlComicName"
+        const val EXTRA_JSON = "dlJson"
         var comicName = "Null"
         var json: String? = null
     }

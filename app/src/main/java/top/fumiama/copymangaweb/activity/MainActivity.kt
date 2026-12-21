@@ -480,10 +480,14 @@ class MainActivity: ToolsBoxActivity() {
 
     fun onFabClicked(v: View) {
         DlListActivity.currentDir = getExternalFilesDir("")
-        startActivity(
-            Intent(this, (if(mViewModel.showDlList.value == true) DlListActivity::class else DlActivity::class).java)
-                .putExtra("title", "我的下載")
-        )
+        val showDlList = mViewModel.showDlList.value == true
+        val intent = Intent(this, (if (showDlList) DlListActivity::class else DlActivity::class).java)
+            .putExtra("title", "我的下載")
+        if (!showDlList) {
+            intent.putExtra(DlActivity.EXTRA_COMIC_NAME, DlActivity.comicName)
+                .putExtra(DlActivity.EXTRA_JSON, DlActivity.json)
+        }
+        startActivity(intent)
     }
 
     fun openSettings(v: View) {
