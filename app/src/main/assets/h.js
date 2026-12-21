@@ -194,22 +194,40 @@ if (typeof (loaded) == "undefined") {
             if (GM.isDownloadMode()) GM.setLoadingDialog(true);
             smoothLoadChapter(GM.getChapterLoadSpeed(), 16);
         } else {
-            var json = Array();
-            var chapters = document.getElementsByClassName("upLoop")[0].children;
-            var newObj = null;
-            for(var i = 0; i < chapters.length; i++) {
-                if(i % 2) {
-                    newObj["chapters"] = scanChapters(chapters[i]);
-                    json.push(newObj);
-                    newObj = null;
+            var publishComic = function(attempt) {
+                var upLoop = document.getElementsByClassName("upLoop")[0];
+                var chapters = upLoop ? upLoop.children : null;
+                var json = Array();
+                var total = 0;
+                try {
+                    if (chapters) {
+                        var newObj = null;
+                        for(var i = 0; i < chapters.length; i++) {
+                            if(i % 2) {
+                                newObj["chapters"] = scanChapters(chapters[i]);
+                                total += newObj["chapters"].length;
+                                json.push(newObj);
+                                newObj = null;
+                            }
+                            else {
+                                newObj = JSON.constructor();
+                                newObj["name"] = chapters[i].innerText;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    total = 0;
                 }
-                else {
-                    newObj = JSON.constructor();
-                    newObj["name"] = chapters[i].innerText;
+                var titleNode = document.getElementsByTagName("h6")[0];
+                var title = titleNode ? titleNode.title : "";
+                if (total === 0 || !title) {
+                    if (attempt < 20) setTimeout(function() { publishComic(attempt + 1); }, 500);
+                    return;
                 }
-            }
-            GM.setTitle(document.getElementsByTagName("h6")[0].title);
-            GM.setFab(JSON.stringify(json));
+                GM.setTitle(title);
+                GM.setFab(JSON.stringify(json));
+            };
+            publishComic(0);
         }
     }
     modify();

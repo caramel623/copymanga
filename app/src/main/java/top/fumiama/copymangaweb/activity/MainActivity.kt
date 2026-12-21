@@ -4,9 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.window.OnBackInvokedDispatcher
 import android.webkit.WebViewClient
 import android.view.View
 import android.view.ViewGroup
@@ -249,6 +252,11 @@ class MainActivity: ToolsBoxActivity() {
     @SuppressLint("JavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) { handleBack() }
+        }
         mBinding = ActivityMainBinding.inflate(layoutInflater)
         mBinding.mainViewModel = mViewModel
         mBinding.lifecycleOwner = this
@@ -337,6 +345,11 @@ class MainActivity: ToolsBoxActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        handleBack()
+    }
+
+    private fun handleBack() {
+        Log.d("MyBack", "MainActivity handleBack")
         val activeComicWebView = comicWebView
         if (activeComicWebView != null &&
             mBinding.comicWebContainer.visibility == View.VISIBLE) {
@@ -351,8 +364,8 @@ class MainActivity: ToolsBoxActivity() {
             return
         }
         if (returnToChapterEntryOrigin()) return
-        if(mBinding.w.canGoBack()) mBinding.w.goBack()
-        else super.onBackPressed()
+        if (mBinding.w.canGoBack()) mBinding.w.goBack()
+        else finish()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

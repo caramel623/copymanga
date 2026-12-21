@@ -236,7 +236,12 @@ class DlActivity : ToolsBoxActivity() {
         // Build all chapter views in one main-thread pass; per-view postings made 100+ chapters ANR.
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
-            groups?.forEach { group ->
+            if (groups.isNullOrEmpty()) {
+                Toast.makeText(this, "章節資料為空，請返回漫畫頁重新載入", Toast.LENGTH_LONG).show()
+                finish()
+                return@runOnUiThread
+            }
+            groups.forEach { group ->
                 val tc = layoutInflater.inflate(R.layout.line_caption, mBinding.ldwn, false)
                 tc.findViewById<TextView>(R.id.tcptn).text = group.name
                 mBinding.ldwn.addView(
