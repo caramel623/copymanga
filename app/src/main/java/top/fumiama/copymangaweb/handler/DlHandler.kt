@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.widget.Toast
-import android.widget.ToggleButton
 import top.fumiama.copymangaweb.R
 import top.fumiama.copymangaweb.activity.DlActivity
 import top.fumiama.copymangaweb.tool.MangaDlTools.Companion.wmdlt
@@ -52,28 +51,23 @@ class DlHandler(activity: DlActivity, looper: Looper) : Handler(looper) {
                 d?.mBinding?.dldlbar?.pdwn?.apply { post { progress = 0 } }
                 val selectDownloaded = d?.multiSelect?:false
                 if (d?.haveSElectAll == true) {
+                    // Update in one main-thread pass; per-button posts flooded the UI with 100+ chapters.
                     d?.tbtnlist?.forEach { i ->
-                        i.apply { post {
-                            if(freezesText) setBackgroundResource(R.drawable.rndbg_checked)
-                            else setBackgroundResource(R.drawable.toggle_button)
-                            isChecked = false
-                        } }
+                        if (i.freezesText) i.setBackgroundResource(R.drawable.rndbg_checked)
+                        else i.setBackgroundResource(R.drawable.toggle_button)
+                        i.isChecked = false
                     }
                     d?.haveSElectAll = false
                     d?.checkedChapter = 0
                     d?.dldChapter = 0
                 } else {
                     d?.let {
-                        val checkBtn = { i: ToggleButton, a: DlActivity ->
-                            i.apply { post {
-                                setBackgroundResource(R.drawable.toggle_button)
-                                isChecked = true
-                                a.checkedChapter++
-                            } }
-                        }
                         for (i in it.tbtnlist) {
-                            if(selectDownloaded) checkBtn(i, it)
-                            else if(!i.freezesText) checkBtn(i, it)
+                            if (selectDownloaded || !i.freezesText) {
+                                i.setBackgroundResource(R.drawable.toggle_button)
+                                i.isChecked = true
+                                it.checkedChapter++
+                            }
                         }
                     }
                     d?.haveSElectAll = true

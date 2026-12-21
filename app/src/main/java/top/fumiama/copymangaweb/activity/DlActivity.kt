@@ -192,35 +192,36 @@ class DlActivity : ToolsBoxActivity() {
 
     private fun analyzeStructure() {
         ViewMangaActivity.zipList = arrayOf()
-        Gson().fromJson(json?.reader(), Array<ComicStructure>::class.java)?.let {
-            for (group in it) {
-                val tc = layoutInflater.inflate(R.layout.line_caption, mBinding.ldwn, false)
-                tc.findViewById<TextView>(R.id.tcptn).text = group.name
-                mBinding.ldwn.apply { post {
-                    addView(
-                        tc,
-                        ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        )
-                    )
-                    addView(
-                        layoutInflater.inflate(R.layout.div_h, mBinding.ldwn, false),
-                        ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        )
-                    )
-                } }
-                isNewTitle = true
-                for (chapter in group.chapters) addToggleButton(chapter.name, chapter.url, group.name)
-            }
-        }
+        val groups = Gson().fromJson(json?.reader(), Array<ComicStructure>::class.java)
         val mangaHome = File("${getExternalFilesDir("")}/$comicName")
         val jsonFile = File(mangaHome, "info.bin")
         if(!mangaHome.exists()) mangaHome.mkdirs()
         if(!(jsonFile.exists() && intent.getBooleanExtra("callFromDlList", false))) json?.let { jsonFile.writeText(it) }
-        runOnUiThread { resumePendingDownloads() }
+        // Build all chapter views in one main-thread pass; per-view postings made 100+ chapters ANR.
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            groups?.forEach { group ->
+                val tc = layoutInflater.inflate(R.layout.line_caption, mBinding.ldwn, false)
+                tc.findViewById<TextView>(R.id.tcptn).text = group.name
+                mBinding.ldwn.addView(
+                    tc,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+                mBinding.ldwn.addView(
+                    layoutInflater.inflate(R.layout.div_h, mBinding.ldwn, false),
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+                isNewTitle = true
+                for (chapter in group.chapters) addToggleButton(chapter.name, chapter.url, group.name)
+            }
+            resumePendingDownloads()
+        }
     }
 
     private fun resumePendingDownloads() {
@@ -302,10 +303,7 @@ class DlActivity : ToolsBoxActivity() {
     fun addToggleButton(title: String, url: String, caption: String) {
         if ((tbtncnt % btnNumPerRow == 0) || isNewTitle) {
             toggleButtonLine = layoutInflater.inflate(R.layout.line_horizonal, mBinding.ldwn, false)
-            mBinding.ldwn.apply {
-                val t = toggleButtonLine
-                post { addView(t) }
-            }
+            mBinding.ldwn.addView(toggleButtonLine)
             tbtncnt = 0
             isNewTitle = false
         }
@@ -328,10 +326,7 @@ class DlActivity : ToolsBoxActivity() {
             tbvTbtn.isChecked = false
             tbvTbtn.freezesText = true
         }
-        toggleButtonLine.apply { post {
-            findViewById<LinearLayout>(R.id.ltbtn)?.addView(tbv)
-            invalidate()
-        } }
+        (toggleButtonLine as LinearLayout).addView(tbv)
         val downloaded = dlRecord.contains(comicName, title)
         tbvTbtn.setOnClickListener { v ->
             val normalAct = (multiSelect && downloaded) || !downloaded
