@@ -1,8 +1,11 @@
 package top.fumiama.copymangaweb.activity
 
+import android.Manifest
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
@@ -11,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.ToggleButton
+import androidx.lifecycle.Lifecycle
 import com.google.gson.Gson
 import top.fumiama.copymangaweb.R
 import top.fumiama.copymangaweb.activity.MainActivity.Companion.wm
@@ -23,6 +27,7 @@ import top.fumiama.copymangaweb.tool.InsetsTools
 import top.fumiama.copymangaweb.tool.MangaDlTools
 import top.fumiama.copymangaweb.tool.MangaDlTools.Companion.wmdlt
 import top.fumiama.copymangaweb.tool.SetDraggable
+import top.fumiama.copymangaweb.service.DownloadService
 import top.fumiama.copymangaweb.view.ChapterToggleButton
 import top.fumiama.copymangaweb.view.LazyScrollView
 import top.fumiama.copymangaweb.web.JSHidden
@@ -50,6 +55,7 @@ class DlActivity : ToolsBoxActivity() {
     val dlRecord by lazy { DlRecordStore(filesDir) }
     private var sweptCheckpoints = false
     var multiSelect = false
+    private var currentChapter = ""
 
     @SuppressLint("SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +79,7 @@ class DlActivity : ToolsBoxActivity() {
     override fun onDestroy() {
         wm?.get()?.saveUrlsOnly = false
         wmdlt?.get()?.exit = true
+        DownloadService.stop(this)
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -160,26 +167,37 @@ class DlActivity : ToolsBoxActivity() {
             canDl = false
             haveDlStarted = false
             mangaDlTools.exit = true
+            DownloadService.stop(this)
             setDownloadUiState()
         } else {
             mangaDlTools.exit = false
             haveDlStarted = true
             canDl = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION)
+            }
+            DownloadService.start(this, "正在下載：$comicName", "準備下載…")
             handler.sendEmptyMessage(9)     //set dl card color to red
             setDownloadUiState()
             Toast.makeText(this, "請耐心等候載入...", Toast.LENGTH_SHORT).show()
             Thread {
-                if (fillChapters()) {
-                    val firstChapter = tbtnlist.firstOrNull { it.isChecked }
-                    val imageCount = firstChapter?.hash?.let { mangaDlTools.getImgsCountByHash(it) } ?: 0
-                    runOnUiThread { updateProgressBar(0, imageCount) }
-                    dlThread { downloadChapterPages(it) }
-                } else {
-                    canDl = false
-                    haveDlStarted = false
-                    handler.sendEmptyMessage(8)     //set dl card color to blue
-                    setDownloadUiState()
-                    runOnUiThread { Toast.makeText(this, "載入章節失敗，請重試", Toast.LENGTH_SHORT).show() }
+                try {
+                    if (fillChapters()) {
+                        val firstChapter = tbtnlist.firstOrNull { it.isChecked }
+                        val imageCount = firstChapter?.hash?.let { mangaDlTools.getImgsCountByHash(it) } ?: 0
+                        currentChapter = firstChapter?.textOn?.toString().orEmpty()
+                        runOnUiThread { updateProgressBar(0, imageCount) }
+                        dlThread { downloadChapterPages(it) }
+                    } else {
+                        canDl = false
+                        haveDlStarted = false
+                        handler.sendEmptyMessage(8)     //set dl card color to blue
+                        setDownloadUiState()
+                        runOnUiThread { Toast.makeText(this, "載入章節失敗，請重試", Toast.LENGTH_SHORT).show() }
+                    }
+                } finally {
+                    DownloadService.stop(this)
                 }
             }.start()
         }
@@ -226,6 +244,7 @@ class DlActivity : ToolsBoxActivity() {
 
     private fun resumePendingDownloads() {
         if (haveDlStarted || canDl || tbtnlist.isEmpty()) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         Thread {
             var swept = 0
             if (!sweptCheckpoints) {
@@ -242,6 +261,7 @@ class DlActivity : ToolsBoxActivity() {
 
     private fun applyPendingDownloads(hashes: Set<String>) {
         if (haveDlStarted || canDl) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val pending = tbtnlist.filter { it.hash in hashes }
         if (pending.isEmpty()) return
         pending.forEach { button ->
@@ -253,22 +273,28 @@ class DlActivity : ToolsBoxActivity() {
         haveDlStarted = true
         canDl = true
         mangaDlTools.exit = false
+        DownloadService.start(this, "正在下載：$comicName", "準備下載…")
         handler.sendEmptyMessage(9)
         setDownloadUiState()
         Toast.makeText(this, "發現未完成下載，正在從暫存進度恢復", Toast.LENGTH_LONG).show()
         Thread {
-            pending.forEach { chapter ->
-                if (!canDl) return@forEach
-                downloadChapterPages(chapter)
+            try {
+                pending.forEach { chapter ->
+                    if (!canDl) return@forEach
+                    downloadChapterPages(chapter)
+                }
+            } finally {
+                haveDlStarted = false
+                if (canDl) canDl = false
+                handler.sendEmptyMessage(8)
+                setDownloadUiState()
+                DownloadService.stop(this)
             }
-            haveDlStarted = false
-            if (canDl) canDl = false
-            handler.sendEmptyMessage(8)
-            setDownloadUiState()
         }.start()
     }
 
     private fun downloadChapterPages(i: ChapterToggleButton) {
+        currentChapter = i.textOn.toString()
         mangaDlTools.onDownloadedListener =
             object : MangaDlTools.OnDownloadedListener {
                 override fun handleMessage(succeed: Boolean) {
@@ -421,6 +447,13 @@ class DlActivity : ToolsBoxActivity() {
 
     fun updateProgressBar(pageNow: Int, size: Int) {
         mBinding.dldlbar.tdwn.apply { post { text = "圖片下載 $pageNow/$size" } }
+        if (canDl) DownloadService.update(
+            this,
+            "正在下載：$comicName",
+            "${currentChapter.ifBlank { comicName }} 第 $pageNow/$size 頁",
+            pageNow,
+            size
+        )
         if (size <= 0 || checkedChapter <= 0) return
         val delta = 100 / checkedChapter
         val start = dldChapter * delta
@@ -439,6 +472,7 @@ class DlActivity : ToolsBoxActivity() {
     }
 
     companion object {
+        private const val REQUEST_NOTIFICATION = 100
         var comicName = "Null"
         var json: String? = null
     }
