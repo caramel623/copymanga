@@ -1,6 +1,6 @@
 # 拷貝WEB
 
-拷貝WEB 是以 Android WebView 包裝漫畫網站並提供原生閱讀與下載功能的 Android 應用程式。本分支目前正式版本為 `2.3.7-web`，最低支援 Android 6.0（API 23）。
+拷貝WEB 是以 Android WebView 包裝漫畫網站並提供原生閱讀與下載功能的 Android 應用程式。本分支目前正式版本為 `2.3.8-web`，最低支援 Android 6.0（API 23）。
 
 > 本儲存庫為 `fumiama/webreader` 的 fork，**供個人使用**：預設搭配 `mangacopy.com`（漫畫）與 `api.copy3000.com`（輕小說 API），簽章使用本地 `debug.keystore`（見下方簽章說明），未發布至 Play Store。
 
@@ -19,6 +19,7 @@
 - 登入帳密可選擇加密儲存於本機 Android Keystore
 - 章節圖片背景收集、進度顯示、資料夾或 ZIP 下載
 - 漫畫下載使用前景服務與進度通知，螢幕關閉或休眠時不中斷；程序被系統終止後可還原下載頁並接續 checkpoint
+- 修正 Android 16+ 返回鍵直接關閉 App；下載頁遇到空章節 JSON 會重試或提示，不再顯示空白頁
 - 自訂下載位置與章節檔名 `001.JPG`、`002.JPG` 等
 
 ## 簽章（個人使用）

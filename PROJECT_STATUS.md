@@ -4,7 +4,7 @@
 
 目前分支：`agent/beta1`
 
-目前應用程式版本：`2.3.7-web`（versionCode `2026122102`）
+目前應用程式版本：`2.3.8-web`（versionCode `2026122103`）
 遠端儲存庫：<https://github.com/caramel623/copymanga>
 
 ## 專案用途
@@ -32,6 +32,7 @@
 - 修正圖片網址未寫入章節陣列，造成下載無聲結束
 - 章節過多（100+）時下載頁改為單次批次建立章節按鈕，避免逐一 post 造成卡死
 - 漫畫下載改用前景服務、常駐進度通知與 Partial WakeLock，避免螢幕關閉或休眠時被省電中斷；程序被系統終止後可還原下載頁狀態並接續 checkpoint
+- 修正 Android 16+ predictive back 導致返回鍵直接關閉 App；`h.js` 章節 DOM 未載入完成時不再送出空 JSON，下載頁空資料會提示並返回
 - 下載錯誤與網址缺失會明確回報並寫入 `Mydl` 日誌
 - 設定頁版本號可點擊開啟 GitHub Releases 查看最新版本
 - 不宣告 `REQUEST_INSTALL_PACKAGES`；App 不安裝任何其他 APK
@@ -80,6 +81,8 @@
 
 ## 最近正在處理的工作
 
+`2.3.8-web` 已於 2026-12-21 發行：修正 Android 16+ predictive back 使返回鍵失效、直接關閉 App 的問題（改用 `OnBackInvokedDispatcher`）；修正漫畫頁章節 DOM 尚未載入時 `h.js` 送出空 JSON 造成下載頁空白，改為重試並拒絕送出空清單。
+
 `2.3.7-web` 已於 2026-12-21 發行：新增漫畫下載前景服務（`dataSync`）、常駐進度通知與 Partial WakeLock，避免螢幕關閉時被省電中斷；程序被系統終止後以 Intent extras 還原下載頁並接續 checkpoint；修正旋轉重建時舊執行緒停掉新服務、初始章節掃描無法取消、跨章節進度頁數錯誤等問題。
 
 `2.3.6-web` 已發行：修正章節超過 100 時下載頁卡死；章節按鈕改單次批次建立，全選改主執行緒一次更新。
@@ -100,6 +103,9 @@
 
 ## 最近測試結果
 
+- 2026-12-21 `testDebugUnitTest`：成功，29 項測試通過（返回鍵與空章節 JSON 修正）。
+- 2026-12-21 `assembleDebug`：成功；Android 17 實機驗證返回鍵進入 `MainActivity.handleBack()`。
+- 2026-12-21 `assembleRelease`：成功（含 R8/minify）；`2.3.8-web` APK 已發行。
 - 2026-12-21 `testDebugUnitTest`：成功，29 項測試通過（下載前景服務與審查修正）。
 - 2026-12-21 `assembleDebug`：成功。
 - 2026-12-21 `compileDebugAndroidTestKotlin`：成功（新增 `DownloadServiceTest`）。
