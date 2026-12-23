@@ -102,7 +102,7 @@ class ViewMangaActivity : ToolsBoxActivity() {
         p = PropertiesTools(File("$filesDir/settings.properties"))
         applyReaderAppearance()
         r2l = p["r2l"] == "true"
-        notUseVP = p["noAnimation"] == "true" && !verticalReading
+        notUseVP = p["noAnimation"] != "false" && !verticalReading
         handler = MyHandler(toolsBox)
         tt = TimeThread(handler, 22)
         tt.canDo = true
@@ -414,7 +414,6 @@ class ViewMangaActivity : ToolsBoxActivity() {
                 if (mBinding.infcard.idtbvh.isChecked) {
                     mBinding.vp.apply { post { orientation = ViewPager2.ORIENTATION_VERTICAL } }
                     p["vertical"] = "true"
-                    p["noAnimation"] = "false"
                 } else {
                     mBinding.vp.apply { post { orientation = ViewPager2.ORIENTATION_HORIZONTAL } }
                     p["vertical"] = "false"

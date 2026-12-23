@@ -60,23 +60,9 @@ class SettingsActivity : Activity() {
         add(binding.webDarkMode, "webDarkMode", arrayOf("開啟：深藍底淺色字", "關閉：網站原始配色"), arrayOf("true", "false"), "false")
         add(binding.novelShelfEntry, "novelShelfEntry", arrayOf("開啟：書架頁顯示本地書架入口", "關閉：書架頁不顯示"), arrayOf("true", "false"), "true")
         add(binding.novelReaderNative, "novelReaderNative", arrayOf("開啟：進入自帶小說頁", "關閉：進入手機版網頁"), arrayOf("true", "false"), "true")
-        add(binding.quality, "quality", arrayOf("原圖", "高 1500px", "中 1000px", "省流 750px"), arrayOf("0", "1500", "1000", "750"), "1500")
-        add(binding.preload, "preload", arrayOf("1 張", "3 張", "5 張", "8 張"), arrayOf("1", "3", "5", "8"), "3")
-        add(binding.retry, "retry", arrayOf("不重試", "1 次", "2 次", "3 次"), arrayOf("0", "1", "2", "3"), "1")
-        add(binding.cache, "cache", arrayOf("開啟", "關閉"), arrayOf("true", "false"), "true")
-        add(binding.direction, "r2l", arrayOf("由右至左", "由左至右"), arrayOf("true", "false"), "true")
-        add(binding.displayMode, "noAnimation", arrayOf("單頁無動畫", "滑頁動畫"), arrayOf("true", "false"), "true")
-        add(binding.pageOrientation, "vertical", arrayOf("上下滑頁", "左右滑頁"), arrayOf("true", "false"), "true")
-        add(binding.mangaAvoidBars, "mangaAvoidBars", arrayOf("關閉：全螢幕沉浸", "開啟：縮小不擋狀態/底部列"), arrayOf("false", "true"), "false")
-        add(
-            binding.novelTheme,
-            "novelTheme",
-            arrayOf("淺色：米白底深色字", "深色：深灰底淺色字", "黑色：純黑底灰白字"),
-            arrayOf("light", "dark", "black"),
-            "light"
-        )
-        add(binding.ranobeTraditional, "ranobeTraditional", arrayOf("開啟：簡體轉繁體", "關閉：保留原文"), arrayOf("true", "false"), "true")
-        add(binding.novelAvoidBars, "novelAvoidBars", arrayOf("開啟：縮小不擋狀態/底部列", "關閉：全螢幕沉浸"), arrayOf("true", "false"), "true")
+        binding.openReaderSettings.setOnClickListener {
+            startActivity(Intent(this, ReaderSettingsActivity::class.java))
+        }
         add(binding.loadSpeed, "loadSpeed", arrayOf("慢", "標準", "快"), arrayOf("160", "320", "640"), "320")
         add(binding.downloadBatchSize, "downloadBatchSize", arrayOf("1 張", "2 張", "3 張", "4 張", "5 張"), arrayOf("1", "2", "3", "4", "5"), "5")
         add(binding.compressZip, "compressZip", arrayOf("每個章節壓縮成單一 ZIP", "儲存為未壓縮圖片"), arrayOf("true", "false"), "true")
@@ -102,7 +88,6 @@ class SettingsActivity : Activity() {
             properties["siteUrl"] = siteUrl
             properties["novelApiUrl"] = novelApiUrl
             fields.forEach { (key, spinner, values) -> properties[key] = values[spinner.selectedItemPosition] }
-            if (properties["vertical"] == "true") properties["noAnimation"] = "false"
             Toast.makeText(this, "設定已儲存", Toast.LENGTH_SHORT).show()
             finish()
         }

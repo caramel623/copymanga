@@ -9,7 +9,7 @@ import java.util.concurrent.Executors
 
 data class NovelReadingRecord(
     val slug: String, val bookName: String, val volumeId: String, val volumeName: String,
-    val scrollY: Int, val updatedAt: Long
+    val scrollY: Int, val updatedAt: Long, val scrollX: Int = 0
 )
 
 class NovelReadingStore(context: Context) {
@@ -23,7 +23,8 @@ class NovelReadingStore(context: Context) {
                 val o = array.getJSONObject(i)
                 NovelReadingRecord(
                     o.getString("slug"), o.optString("bookName"), o.getString("volumeId"),
-                    o.optString("volumeName"), o.optInt("scrollY"), o.optLong("updatedAt")
+                    o.optString("volumeName"), o.optInt("scrollY"), o.optLong("updatedAt"),
+                    o.optInt("scrollX", 0)
                 )
             }.sortedByDescending { it.updatedAt }
         }.getOrDefault(emptyList())
@@ -36,7 +37,7 @@ class NovelReadingStore(context: Context) {
             array.put(JSONObject().apply {
                 put("slug", item.slug); put("bookName", item.bookName)
                 put("volumeId", item.volumeId); put("volumeName", item.volumeName)
-                put("scrollY", item.scrollY); put("updatedAt", item.updatedAt)
+                put("scrollY", item.scrollY); put("updatedAt", item.updatedAt); put("scrollX", item.scrollX)
             })
         }
         file.let { target ->

@@ -40,6 +40,7 @@ object NovelDataExporter {
                     put("volumeId", item.volumeId)
                     put("volumeName", item.volumeName)
                     put("scrollY", item.scrollY)
+                    put("scrollX", item.scrollX)
                     put("updatedAt", item.updatedAt)
                 })
             }
@@ -74,7 +75,8 @@ object NovelDataExporter {
                 volumeId = item.getString("volumeId"),
                 volumeName = item.optString("volumeName"),
                 scrollY = item.optInt("scrollY"),
-                updatedAt = item.optLong("updatedAt")
+                updatedAt = item.optLong("updatedAt"),
+                scrollX = item.optInt("scrollX", 0)
             )
         }
         return ImportData(shelf, history)

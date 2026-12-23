@@ -4,6 +4,8 @@ import android.app.Activity
 import android.graphics.Color
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.text.TextUtils
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.MotionEvent
@@ -27,12 +29,16 @@ import top.fumiama.copymangaweb.tool.PropertiesTools
 import top.fumiama.copymangaweb.tool.NovelTraditional
 import java.io.File
 
+private class NovelReaderWebView(context: android.content.Context) : WebView(context) {
+    fun horizontalRange(): Int = computeHorizontalScrollRange()
+}
+
 class NovelReaderActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var root: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var textView: TextView
-    private lateinit var webView: WebView
+    private lateinit var webView: NovelReaderWebView
     private lateinit var progress: ProgressBar
     private lateinit var toolbar: LinearLayout
     private lateinit var bottomBar: LinearLayout
@@ -44,7 +50,10 @@ class NovelReaderActivity : Activity() {
     private var downY = 0f
     private var downTime = 0L
     private var moved = false
-    private var pendingY: Int? = null
+    private var pendingOffset: Int? = null
+    private var verticalReading = false
+    private var verticalReverse = false
+    private var horizontalCalibrated = false
     private lateinit var properties: PropertiesTools
     private var loadedHtml: Pair<String, String>? = null
     private val slug by lazy { intent.getStringExtra(EXTRA_SLUG).orEmpty() }
@@ -61,7 +70,7 @@ class NovelReaderActivity : Activity() {
         root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = android.view.Gravity.CENTER })
         textView = TextView(this).apply { setPadding(42, 32, 42, 72); setTextIsSelectable(true) }
         scroll = ScrollView(this).apply { addView(textView); visibility = View.GONE }
-        webView = WebView(this).apply { visibility = View.GONE; settings.javaScriptEnabled = false; settings.builtInZoomControls = true; settings.displayZoomControls = false }
+        webView = NovelReaderWebView(this).apply { visibility = View.GONE; settings.javaScriptEnabled = false; settings.builtInZoomControls = true; settings.displayZoomControls = false }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         bottomBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -77,7 +86,7 @@ class NovelReaderActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) { seeking = true }
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) { positionLabel.text = "本卷 ${value / 10f}%"; jumpTo((maxScroll() * value / 1000f).toInt()) }
+                    if (fromUser) { positionLabel.text = "本卷 ${value / 10f}%"; jumpToOffset((maxOffset() * value / 1000f).toInt()) }
                 }
                 override fun onStopTrackingTouch(bar: SeekBar?) { seeking = false; updateProgress() }
             })
@@ -89,7 +98,15 @@ class NovelReaderActivity : Activity() {
         textView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateProgress() }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
-                view.post { pendingY?.let { view.scrollTo(0, it); pendingY = null }; updateProgress() }
+                view.post {
+                    if (verticalReading && !horizontalCalibrated) {
+                        val max = horizontalMax()
+                        verticalReverse = max > 0 && webView.scrollX > max / 2
+                        horizontalCalibrated = true
+                    }
+                    pendingOffset?.let { jumpToOffset(it); pendingOffset = null }
+                    updateProgress()
+                }
             }
         }
         setContentView(FrameLayout(this).apply {
@@ -145,7 +162,8 @@ class NovelReaderActivity : Activity() {
         val base: String,
         val body: String,
         val preConverted: Boolean = false,
-        val scrollY: Int = 0
+        val scrollY: Int = 0,
+        val scrollX: Int = 0
     )
 
     private fun offlineChapter(): ReaderChapter? {
@@ -170,17 +188,22 @@ class NovelReaderActivity : Activity() {
 
     private fun load() = scope.launch {
         val bookmarkY = intent.getIntExtra("bookmark_y", 0).takeIf { intent.hasExtra("bookmark_y") }
+        val bookmarkX = intent.getIntExtra("bookmark_x", 0).takeIf { intent.hasExtra("bookmark_x") }
         val chapter = try {
             withContext(Dispatchers.IO) {
-                val savedY = bookmarkY ?: NovelReadingStore(this@NovelReaderActivity).let {
-                    it.awaitPendingWrites()
-                    it.find(slug)?.takeIf { record -> record.volumeId == volumeId }?.scrollY
-                } ?: 0
-                offlineChapter()?.copy(scrollY = savedY) ?: run {
+                val stored = if (bookmarkY == null || bookmarkX == null) {
+                    NovelReadingStore(this@NovelReaderActivity).let {
+                        it.awaitPendingWrites()
+                        it.find(slug)?.takeIf { record -> record.volumeId == volumeId }
+                    }
+                } else null
+                val savedY = bookmarkY ?: stored?.scrollY ?: 0
+                val savedX = bookmarkX ?: stored?.scrollX ?: 0
+                offlineChapter()?.copy(scrollY = savedY, scrollX = savedX) ?: run {
                     val repository = NovelRepository(this@NovelReaderActivity)
                     val metadata = repository.loadVolume(slug, volumeId)
                     val (contentType, body) = repository.loadResource(metadata.address, metadata.encoding)
-                    ReaderChapter(contentType, metadata.address, body, scrollY = savedY)
+                    ReaderChapter(contentType, metadata.address, body, scrollY = savedY, scrollX = savedX)
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -191,7 +214,7 @@ class NovelReaderActivity : Activity() {
             return@launch
         }
         progress.visibility = View.GONE
-        val (kind, base, originalBody, preConverted, savedY) = chapter
+        val (kind, base, originalBody, preConverted, savedY, savedX) = chapter
         val plain = if (kind == "offline-plain") NovelChapterCodec.toPlainText(originalBody) else originalBody
         val body = withContext(Dispatchers.Default) {
             if (preConverted) plain else toTraditionalIfEnabled(plain)
@@ -199,11 +222,13 @@ class NovelReaderActivity : Activity() {
         val trimmed = body.trimStart()
         val isHtml = kind == "offline-html" || kind.contains("html") ||
             trimmed.startsWith("<!doctype", true) || trimmed.startsWith("<html", true)
+        verticalReading = properties["novelVertical"] == "true"
         ready = true; seek.isEnabled = true
-        if (isHtml) {
+        if (isHtml || verticalReading) {
             webView.visibility = View.VISIBLE
-            loadedHtml = base to body
-            pendingY = savedY
+            scroll.visibility = View.GONE
+            loadedHtml = base to if (isHtml) body else plainToHtml(body)
+            pendingOffset = if (verticalReading) savedX else savedY
             loadStyledHtml()
         } else {
             scroll.visibility = View.VISIBLE
@@ -212,12 +237,21 @@ class NovelReaderActivity : Activity() {
         }
     }
 
+    private fun plainToHtml(text: String): String {
+        val body = text.replace("\r\n", "\n").split(Regex("\\n\\s*\\n"))
+            .filter { it.isNotBlank() }
+            .joinToString("") { paragraph ->
+                "<p>" + TextUtils.htmlEncode(paragraph).replace("\n", "<br>") + "</p>"
+            }
+        return "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body>$body</body></html>"
+    }
+
     private fun adjustNumber(key: String, delta: Float, min: Float, max: Float) {
-        val fraction = if (maxScroll() > 0) currentY().toFloat() / maxScroll() else 0f
+        val fraction = if (maxOffset() > 0) currentOffset().toFloat() / maxOffset() else 0f
         val fallback = if (key == "novelFontSize") 19f else 1.5f
         val value = ((properties[key].toFloatOrNull() ?: fallback) + delta).coerceIn(min, max)
         properties[key] = value.toString(); applyAppearance()
-        if (scroll.visibility == View.VISIBLE) scroll.post { jumpTo((maxScroll() * fraction).toInt()); updateProgress() }
+        if (scroll.visibility == View.VISIBLE) scroll.post { jumpToOffset((maxOffset() * fraction).toInt()); updateProgress() }
     }
 
     private fun cycleTheme() {
@@ -251,7 +285,7 @@ class NovelReaderActivity : Activity() {
                 backgroundTintList = ColorStateList.valueOf(controlBackground)
             }
         }
-        if (webView.visibility == View.VISIBLE) { pendingY = webView.scrollY; loadStyledHtml() }
+        if (webView.visibility == View.VISIBLE) { pendingOffset = currentOffset(); loadStyledHtml() }
     }
 
     private fun loadStyledHtml() {
@@ -263,8 +297,15 @@ class NovelReaderActivity : Activity() {
             "black" -> "#000000" to "#d2d2d2"
             else -> "#faf7ee" to "#232323"
         }
-        val style = "<style>html,body{background:$background!important;color:$foreground!important;font-size:${font}px!important;line-height:$spacing!important;}img{max-width:100%;height:auto;}a{color:#6fa8dc;}</style>"
-        val styled = if (html.contains("</head>", true)) html.replace(Regex("</head>", RegexOption.IGNORE_CASE), "$style</head>") else style + html
+        val verticalCss = if (verticalReading)
+            "html,body{margin:0;padding:24px;writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;}body{text-orientation:mixed;}p{margin:0 0 0 1em;}img{max-height:90vh;max-width:100%;height:auto;}"
+        else ""
+        val viewportMeta = if (verticalReading && !html.contains("name=\"viewport\"", true))
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">" else ""
+        val style = "<style>html,body{background:$background!important;color:$foreground!important;font-size:${font}px!important;line-height:$spacing!important;}img{max-width:100%;height:auto;}a{color:#6fa8dc;}$verticalCss</style>"
+        val styled = if (html.contains("</head>", true))
+            html.replace(Regex("</head>", RegexOption.IGNORE_CASE), "$viewportMeta$style</head>")
+        else viewportMeta + style + html
         webView.loadDataWithBaseURL(base, styled, "text/html", "UTF-8", null)
     }
 
@@ -274,27 +315,85 @@ class NovelReaderActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        val y = when {
-            ::webView.isInitialized && webView.visibility == View.VISIBLE -> webView.scrollY
-            ::scroll.isInitialized -> scroll.scrollY
-            else -> 0
-        }
+        val vertical = verticalReading && webView.visibility == View.VISIBLE
+        val offset = currentOffset()
         if (ready) NovelReadingStore(applicationContext).saveAsync(
-            NovelReadingRecord(slug, bookName, volumeId, volumeName, y, System.currentTimeMillis())
+            NovelReadingRecord(
+                slug, bookName, volumeId, volumeName,
+                scrollY = if (vertical) 0 else offset,
+                updatedAt = System.currentTimeMillis(),
+                scrollX = if (vertical) offset else 0
+            )
         )
     }
 
-    private fun currentY() = if (webView.visibility == View.VISIBLE) webView.scrollY else scroll.scrollY
-    private fun maxScroll(): Int = if (webView.visibility == View.VISIBLE)
-        (webView.contentHeight * webView.scale - webView.height).toInt().coerceAtLeast(0)
-        else (textView.height - scroll.height).coerceAtLeast(0)
-    private fun jumpTo(y: Int) {
-        if (webView.visibility == View.VISIBLE) webView.scrollTo(0, y.coerceIn(0, maxScroll()))
-        else scroll.scrollTo(0, y.coerceIn(0, maxScroll()))
+    private fun horizontalMax(): Int =
+        (webView.horizontalRange() - webView.width).coerceAtLeast(0)
+
+    private fun maxOffset(): Int = when {
+        webView.visibility == View.VISIBLE && verticalReading -> horizontalMax()
+        webView.visibility == View.VISIBLE ->
+            (webView.contentHeight * webView.scale - webView.height).toInt().coerceAtLeast(0)
+        else -> (textView.height - scroll.height).coerceAtLeast(0)
     }
+
+    private fun currentOffset(): Int = when {
+        webView.visibility == View.VISIBLE && verticalReading -> {
+            val max = horizontalMax()
+            val raw = webView.scrollX
+            (if (verticalReverse) max - raw else raw).coerceIn(0, max)
+        }
+        webView.visibility == View.VISIBLE -> webView.scrollY
+        scroll.visibility == View.VISIBLE -> scroll.scrollY
+        else -> 0
+    }
+
+    private fun jumpToOffset(offset: Int) {
+        val max = maxOffset()
+        val target = offset.coerceIn(0, max)
+        if (webView.visibility == View.VISIBLE) {
+            if (verticalReading) {
+                val raw = if (verticalReverse) max - target else target
+                webView.scrollTo(raw, 0)
+            } else webView.scrollTo(0, target)
+        } else scroll.scrollTo(0, target)
+    }
+
+    private fun pageSize(): Int = when {
+        webView.visibility == View.VISIBLE -> if (verticalReading) webView.width else webView.height
+        else -> scroll.height
+    }.coerceAtLeast(1)
+
+    private fun scrollForward() {
+        jumpToOffset(currentOffset() + pageSize())
+        updateProgress()
+    }
+
+    private fun scrollBack() {
+        jumpToOffset(currentOffset() - pageSize())
+        updateProgress()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (properties["novelVolTurn"] != "false") {
+            when (keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    scrollForward()
+                    return true
+                }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    scrollBack()
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     private fun updateProgress() {
         if (!seeking && ::seek.isInitialized) {
-            seek.progress = if (maxScroll() == 0) 0 else (currentY().toLong() * 1000 / maxScroll()).toInt().coerceIn(0, 1000)
+            val max = maxOffset()
+            seek.progress = if (max <= 0) 0 else (currentOffset().toLong() * 1000 / max).toInt().coerceIn(0, 1000)
             positionLabel.text = "本卷 ${seek.progress / 10f}%"
         }
     }
@@ -327,11 +426,14 @@ class NovelReaderActivity : Activity() {
     private fun bookmarks(): JSONArray = runCatching { JSONArray(bookmarkPrefs().getString(slug, "[]")) }.getOrElse { JSONArray() }
     private fun addBookmark() {
         if (!ready) return
-        val y = currentY()
+        val offset = currentOffset()
+        val vertical = verticalReading && webView.visibility == View.VISIBLE
+        val y = if (vertical) 0 else offset
+        val x = if (vertical) offset else 0
         val input = EditText(this).apply { setText("$volumeName · ${seek.progress / 10f}%") }
         AlertDialog.Builder(this).setTitle("新增書籤").setView(input).setNegativeButton("取消", null)
             .setPositiveButton("儲存") { _, _ ->
-                val items = bookmarks().put(JSONObject().put("volumeId", volumeId).put("volumeName", volumeName).put("y", y).put("name", input.text.toString()))
+                val items = bookmarks().put(JSONObject().put("volumeId", volumeId).put("volumeName", volumeName).put("y", y).put("x", x).put("name", input.text.toString()))
                 bookmarkPrefs().edit().putString(slug, items.toString()).apply()
                 Toast.makeText(this, "已儲存書籤", Toast.LENGTH_SHORT).show()
             }.show()
@@ -345,10 +447,13 @@ class NovelReaderActivity : Activity() {
                 AlertDialog.Builder(this).setTitle(item.optString("name")).setNegativeButton("取消", null)
                     .setNeutralButton("刪除") { _, _ -> items.remove(index); bookmarkPrefs().edit().putString(slug, items.toString()).apply() }
                     .setPositiveButton("前往") { _, _ ->
-                        if (item.getString("volumeId") == volumeId) jumpTo(item.optInt("y"))
-                        else {
+                        if (item.getString("volumeId") == volumeId) {
+                            val vertical = verticalReading && webView.visibility == View.VISIBLE
+                            jumpToOffset(if (vertical) item.optInt("x", 0) else item.optInt("y", 0))
+                        } else {
                             startActivity(Intent(this, NovelReaderActivity::class.java).putExtra(EXTRA_SLUG, slug).putExtra(EXTRA_BOOK_NAME, bookName)
-                                .putExtra(EXTRA_VOLUME_ID, item.getString("volumeId")).putExtra(EXTRA_VOLUME_NAME, item.optString("volumeName")).putExtra("bookmark_y", item.optInt("y")))
+                                .putExtra(EXTRA_VOLUME_ID, item.getString("volumeId")).putExtra(EXTRA_VOLUME_NAME, item.optString("volumeName"))
+                                .putExtra("bookmark_y", item.optInt("y")).putExtra("bookmark_x", item.optInt("x", 0)))
                             finish()
                         }
                     }.show()
