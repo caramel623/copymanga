@@ -9,6 +9,14 @@ import top.fumiama.copymangaweb.databinding.ActivityReaderSettingsBinding
 import top.fumiama.copymangaweb.tool.PropertiesTools
 import java.io.File
 
+internal fun migrateLegacyReaderDefaults(properties: PropertiesTools) {
+    if (properties["readerDefaultsVersion"] == "1") return
+    if (properties["vertical"] == "true" && properties["noAnimation"] == "false") {
+        properties["noAnimation"] = "true"
+    }
+    properties["readerDefaultsVersion"] = "1"
+}
+
 class ReaderSettingsActivity : Activity() {
     private lateinit var binding: ActivityReaderSettingsBinding
     private lateinit var properties: PropertiesTools
@@ -19,6 +27,7 @@ class ReaderSettingsActivity : Activity() {
         binding = ActivityReaderSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         properties = PropertiesTools(File("$filesDir/settings.properties"))
+        migrateLegacyReaderDefaults(properties)
 
         add(binding.quality, "quality", arrayOf("原圖", "高 1500px", "中 1000px", "省流 750px"), arrayOf("0", "1500", "1000", "750"), "1500")
         add(binding.preload, "preload", arrayOf("1 張", "3 張", "5 張", "8 張"), arrayOf("1", "3", "5", "8"), "3")

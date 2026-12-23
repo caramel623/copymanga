@@ -52,8 +52,18 @@ class NovelReaderActivity : Activity() {
     private var moved = false
     private var pendingOffset: Int? = null
     private var verticalReading = false
-    private var verticalReverse = false
-    private var horizontalCalibrated = false
+    private var verticalInitialized = false
+    private var verticalInitAttempts = 0
+    private var verticalLastRange = -1
+    private var verticalPitch = 0
+    private var verticalPageStep = 0
+    private var verticalGutterLeft = 0
+    private var verticalGutterRight = 0
+    private var horizontalSwipe = false
+    private var swipeAllowed = false
+    private lateinit var readerArea: FrameLayout
+    private lateinit var leftGutter: View
+    private lateinit var rightGutter: View
     private lateinit var properties: PropertiesTools
     private var loadedHtml: Pair<String, String>? = null
     private val slug by lazy { intent.getStringExtra(EXTRA_SLUG).orEmpty() }
@@ -71,8 +81,15 @@ class NovelReaderActivity : Activity() {
         textView = TextView(this).apply { setPadding(42, 32, 42, 72); setTextIsSelectable(true) }
         scroll = ScrollView(this).apply { addView(textView); visibility = View.GONE }
         webView = NovelReaderWebView(this).apply { visibility = View.GONE; settings.javaScriptEnabled = false; settings.builtInZoomControls = true; settings.displayZoomControls = false }
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        leftGutter = View(this).apply { visibility = View.GONE }
+        rightGutter = View(this).apply { visibility = View.GONE }
+        readerArea = FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(leftGutter, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.START))
+            addView(rightGutter, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END))
+        }
+        root.addView(readerArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         bottomBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val bookmarks = LinearLayout(this)
         bookmarks.addView(Button(this).apply { text = "加入書籤"; setOnClickListener { addBookmark() } }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -99,13 +116,12 @@ class NovelReaderActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 view.post {
-                    if (verticalReading && !horizontalCalibrated) {
-                        val max = horizontalMax()
-                        verticalReverse = max > 0 && webView.scrollX > max / 2
-                        horizontalCalibrated = true
+                    if (verticalReading) {
+                        scheduleVerticalInit()
+                    } else {
+                        pendingOffset?.let { jumpToOffset(it); pendingOffset = null }
+                        updateProgress()
                     }
-                    pendingOffset?.let { jumpToOffset(it); pendingOffset = null }
-                    updateProgress()
                 }
             }
         }
@@ -223,6 +239,8 @@ class NovelReaderActivity : Activity() {
         val isHtml = kind == "offline-html" || kind.contains("html") ||
             trimmed.startsWith("<!doctype", true) || trimmed.startsWith("<html", true)
         verticalReading = properties["novelVertical"] == "true"
+        webView.settings.setSupportZoom(!verticalReading)
+        webView.settings.builtInZoomControls = !verticalReading
         ready = true; seek.isEnabled = true
         if (isHtml || verticalReading) {
             webView.visibility = View.VISIBLE
@@ -270,6 +288,7 @@ class NovelReaderActivity : Activity() {
             else -> Triple(Color.rgb(250, 247, 238), Color.rgb(35, 35, 35), Color.rgb(230, 225, 214))
         }
         root.setBackgroundColor(background); scroll.setBackgroundColor(background); webView.setBackgroundColor(background)
+        leftGutter.setBackgroundColor(background); rightGutter.setBackgroundColor(background)
         textView.setTextColor(foreground); textView.textSize = font; textView.setLineSpacing(0f, spacing)
         toolbar.setBackgroundColor(background)
         bottomBar.setBackgroundColor(background)
@@ -286,10 +305,50 @@ class NovelReaderActivity : Activity() {
             }
         }
         if (webView.visibility == View.VISIBLE) { pendingOffset = currentOffset(); loadStyledHtml() }
+        updateVerticalMetrics()
+    }
+
+    private fun updateVerticalMetrics() {
+        if (!verticalReading || !::webView.isInitialized || webView.visibility != View.VISIBLE) {
+            if (::leftGutter.isInitialized) {
+                leftGutter.visibility = View.GONE
+                rightGutter.visibility = View.GONE
+            }
+            return
+        }
+        val width = webView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val scale = resources.displayMetrics.scaledDensity.takeIf { it > 0.1f }
+            ?: webView.scale.takeIf { it > 0.1f } ?: resources.displayMetrics.density
+        val font = properties["novelFontSize"].toFloatOrNull() ?: 19f
+        val spacing = properties["novelLineSpacing"].toFloatOrNull() ?: 1.5f
+        val pitch = (font * spacing * scale).toInt().coerceAtLeast(1)
+        val fit = (width / pitch).coerceAtLeast(3)
+        val columns = fit - 2
+        val contentWidth = columns * pitch
+        val right = ((width - contentWidth) / 2).coerceAtLeast(0)
+        val left = width - contentWidth - right
+        verticalPitch = pitch
+        verticalPageStep = contentWidth
+        verticalGutterLeft = left
+        verticalGutterRight = right
+        val leftParams = FrameLayout.LayoutParams((left + 12).coerceAtMost(width), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            gravity = android.view.Gravity.START
+        }
+        val rightParams = FrameLayout.LayoutParams(right, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            gravity = android.view.Gravity.END
+        }
+        leftGutter.layoutParams = leftParams
+        rightGutter.layoutParams = rightParams
+        leftGutter.visibility = View.VISIBLE
+        rightGutter.visibility = View.VISIBLE
     }
 
     private fun loadStyledHtml() {
         val (base, html) = loadedHtml ?: return
+        updateVerticalMetrics()
+        verticalInitialized = false
+        verticalInitAttempts = 0
+        verticalLastRange = -1
         val font = properties["novelFontSize"].toFloatOrNull() ?: 19f
         val spacing = properties["novelLineSpacing"].toFloatOrNull() ?: 1.5f
         val (background, foreground) = when (properties["novelTheme"]) {
@@ -297,12 +356,17 @@ class NovelReaderActivity : Activity() {
             "black" -> "#000000" to "#d2d2d2"
             else -> "#faf7ee" to "#232323"
         }
-        val verticalCss = if (verticalReading)
-            "html,body{margin:0;padding:24px;writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;}body{text-orientation:mixed;}p{margin:0 0 0 1em;}img{max-height:90vh;max-width:100%;height:auto;}"
-        else ""
+        val scale = resources.displayMetrics.scaledDensity.takeIf { it > 0.1f }
+            ?: webView.scale.takeIf { it > 0.1f } ?: resources.displayMetrics.density
+        val lineHeight = if (verticalReading && verticalPitch > 0) "${verticalPitch / scale}px" else "$spacing"
+        val verticalCss = if (verticalReading && verticalPitch > 0) {
+            val leftPadding = verticalGutterLeft / scale
+            val rightPadding = verticalGutterRight / scale
+            "html,body{margin:0;padding:0;height:100%;width:max-content;box-sizing:border-box;}html{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;}body{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;text-orientation:mixed;padding:32px ${rightPadding}px 32px ${leftPadding}px;}p{margin:0;text-indent:2em;}img{max-height:80vh;max-width:100%;height:auto;}"
+        } else ""
         val viewportMeta = if (verticalReading && !html.contains("name=\"viewport\"", true))
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">" else ""
-        val style = "<style>html,body{background:$background!important;color:$foreground!important;font-size:${font}px!important;line-height:$spacing!important;}img{max-width:100%;height:auto;}a{color:#6fa8dc;}$verticalCss</style>"
+        val style = "<style>html,body{background:$background!important;color:$foreground!important;font-size:${font}px!important;line-height:$lineHeight!important;}img{max-width:100%;height:auto;}a{color:#6fa8dc;}$verticalCss</style>"
         val styled = if (html.contains("</head>", true))
             html.replace(Regex("</head>", RegexOption.IGNORE_CASE), "$viewportMeta$style</head>")
         else viewportMeta + style + html
@@ -327,6 +391,36 @@ class NovelReaderActivity : Activity() {
         )
     }
 
+    private fun scheduleVerticalInit() {
+        verticalInitialized = false
+        verticalInitAttempts = 0
+        verticalLastRange = -1
+        webView.postDelayed({ tryInitVertical() }, 100)
+    }
+
+    private fun tryInitVertical() {
+        if (!verticalReading || webView.visibility != View.VISIBLE) return
+        val range = webView.horizontalRange()
+        val width = webView.width.coerceAtLeast(1)
+        if (range <= width) {
+            if (++verticalInitAttempts < 50) {
+                webView.postDelayed({ tryInitVertical() }, 100)
+                return
+            }
+        } else if (range != verticalLastRange) {
+            verticalLastRange = range
+            if (++verticalInitAttempts < 50) {
+                webView.postDelayed({ tryInitVertical() }, 100)
+                return
+            }
+        }
+        verticalInitialized = true
+        val pending = pendingOffset ?: 0
+        pendingOffset = null
+        jumpToOffset(pending)
+        updateProgress()
+    }
+
     private fun horizontalMax(): Int =
         (webView.horizontalRange() - webView.width).coerceAtLeast(0)
 
@@ -339,9 +433,10 @@ class NovelReaderActivity : Activity() {
 
     private fun currentOffset(): Int = when {
         webView.visibility == View.VISIBLE && verticalReading -> {
-            val max = horizontalMax()
-            val raw = webView.scrollX
-            (if (verticalReverse) max - raw else raw).coerceIn(0, max)
+            if (!verticalInitialized) 0 else {
+                val max = horizontalMax()
+                (max - webView.scrollX).coerceIn(0, max)
+            }
         }
         webView.visibility == View.VISIBLE -> webView.scrollY
         scroll.visibility == View.VISIBLE -> scroll.scrollY
@@ -349,17 +444,29 @@ class NovelReaderActivity : Activity() {
     }
 
     private fun jumpToOffset(offset: Int) {
+        if (verticalReading && webView.visibility == View.VISIBLE && !verticalInitialized) {
+            pendingOffset = offset
+            return
+        }
         val max = maxOffset()
-        val target = offset.coerceIn(0, max)
+        val vertical = verticalReading && webView.visibility == View.VISIBLE
+        val step = verticalPageStep
+        val requested = if (vertical && step > 0) {
+            when {
+                offset <= 0 -> 0
+                offset >= max -> max
+                else -> ((offset + step / 2) / step) * step
+            }
+        } else offset
+        val target = requested.coerceIn(0, max)
         if (webView.visibility == View.VISIBLE) {
-            if (verticalReading) {
-                val raw = if (verticalReverse) max - target else target
-                webView.scrollTo(raw, 0)
-            } else webView.scrollTo(0, target)
+            if (vertical) webView.scrollTo((max - target).coerceAtLeast(0), 0)
+            else webView.scrollTo(0, target)
         } else scroll.scrollTo(0, target)
     }
 
     private fun pageSize(): Int = when {
+        webView.visibility == View.VISIBLE && verticalReading && verticalPageStep > 0 -> verticalPageStep
         webView.visibility == View.VISIBLE -> if (verticalReading) webView.width else webView.height
         else -> scroll.height
     }.coerceAtLeast(1)
@@ -400,10 +507,34 @@ class NovelReaderActivity : Activity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; downTime = event.eventTime; moved = false }
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x; downY = event.y; downTime = event.eventTime; moved = false; horizontalSwipe = false
+                swipeAllowed = verticalReading && webView.visibility == View.VISIBLE &&
+                    !(toolbar.visibility == View.VISIBLE && event.y <= toolbar.bottom) &&
+                    !(bottomBar.visibility == View.VISIBLE && event.y >= bottomBar.top)
+            }
             MotionEvent.ACTION_POINTER_DOWN -> moved = true
-            MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(event.x - downX) > ViewConfiguration.get(this).scaledTouchSlop || kotlin.math.abs(event.y - downY) > ViewConfiguration.get(this).scaledTouchSlop) moved = true
+            MotionEvent.ACTION_MOVE -> {
+                if (horizontalSwipe) return true
+                val slop = ViewConfiguration.get(this).scaledTouchSlop
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (swipeAllowed &&
+                    kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                    horizontalSwipe = true
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel); cancel.recycle()
+                    return true
+                } else if (kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop) {
+                    moved = true
+                }
+            }
             MotionEvent.ACTION_UP -> {
+                if (horizontalSwipe) {
+                    horizontalSwipe = false
+                    if (event.x < downX) scrollForward() else scrollBack()
+                    return true
+                }
                 val bounds = android.graphics.Rect()
                 val reader = if (webView.visibility == View.VISIBLE) webView else scroll
                 reader.getGlobalVisibleRect(bounds)

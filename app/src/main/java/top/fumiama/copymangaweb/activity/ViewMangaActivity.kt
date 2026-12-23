@@ -100,6 +100,7 @@ class ViewMangaActivity : ToolsBoxActivity() {
         setContentView(mBinding.root)
         va = WeakReference(this)
         p = PropertiesTools(File("$filesDir/settings.properties"))
+        migrateLegacyReaderDefaults(p)
         applyReaderAppearance()
         r2l = p["r2l"] == "true"
         notUseVP = p["noAnimation"] != "false" && !verticalReading
