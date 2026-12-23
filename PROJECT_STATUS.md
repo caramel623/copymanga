@@ -1,10 +1,10 @@
 # PROJECT STATUS — 拷貝WEB
 
-更新日期：2026-12-21
+更新日期：2026-12-23
 
 目前分支：`agent/beta1`
 
-目前應用程式版本：`2.3.8-web`（versionCode `2026122103`）
+目前應用程式版本：`2.3.9-web`（versionCode `2026122301`）
 遠端儲存庫：<https://github.com/caramel623/copymanga>
 
 ## 專案用途
@@ -33,6 +33,8 @@
 - 章節過多（100+）時下載頁改為單次批次建立章節按鈕，避免逐一 post 造成卡死
 - 漫畫下載改用前景服務、常駐進度通知與 Partial WakeLock，避免螢幕關閉或休眠時被省電中斷；程序被系統終止後可還原下載頁狀態並接續 checkpoint
 - 修正 Android 16+ predictive back 導致返回鍵直接關閉 App；`h.js` 章節 DOM 未載入完成時不再送出空 JSON，下載頁空資料會提示並返回
+- 設定新增獨立「閱讀器設定」子頁，集中漫畫／小說閱讀設定；漫畫翻頁動畫預設關閉並遷移舊強制值
+- 小說閱讀器支援音量鍵翻頁（預設開啟）與中文直式由右至左排版（預設關閉；純文字／HTML、直式分頁留白與 `scrollX` 閱讀位置）
 - 下載錯誤與網址缺失會明確回報並寫入 `Mydl` 日誌
 - 設定頁版本號可點擊開啟 GitHub Releases 查看最新版本
 - 不宣告 `REQUEST_INSTALL_PACKAGES`；App 不安裝任何其他 APK
@@ -81,6 +83,8 @@
 
 ## 最近正在處理的工作
 
+`2.3.9-web` 已於 2026-12-23 發行：新增獨立閱讀器設定子頁；漫畫翻頁動畫預設關閉並遷移舊版強制值；小說閱讀器音量鍵翻頁（預設開啟）；小說中文直式由右至左排版（預設關閉，自動換欄、左右留白、整頁翻頁與 `scrollX` 續傳）。
+
 `2.3.8-web` 已於 2026-12-21 發行：修正 Android 16+ predictive back 使返回鍵失效、直接關閉 App 的問題（改用 `OnBackInvokedDispatcher`）；修正漫畫頁章節 DOM 尚未載入時 `h.js` 送出空 JSON 造成下載頁空白，改為重試並拒絕送出空清單。
 
 `2.3.7-web` 已於 2026-12-21 發行：新增漫畫下載前景服務（`dataSync`）、常駐進度通知與 Partial WakeLock，避免螢幕關閉時被省電中斷；程序被系統終止後以 Intent extras 還原下載頁並接續 checkpoint；修正旋轉重建時舊執行緒停掉新服務、初始章節掃描無法取消、跨章節進度頁數錯誤等問題。
@@ -103,6 +107,9 @@
 
 ## 最近測試結果
 
+- 2026-12-23 `testDebugUnitTest`：成功，31 項測試通過（閱讀器設定、直式排版、scrollX 匯出相容）。
+- 2026-12-23 `assembleDebug`：成功；Android 17 實機驗證設定子頁、漫畫預設無動畫、小說音量鍵翻頁、直式排版與螢幕邊緣留白。
+- 2026-12-23 `assembleRelease`：成功（含 R8/minify）；`2.3.9-web` APK 已發行。
 - 2026-12-21 `testDebugUnitTest`：成功，29 項測試通過（返回鍵與空章節 JSON 修正）。
 - 2026-12-21 `assembleDebug`：成功；Android 17 實機驗證返回鍵進入 `MainActivity.handleBack()`。
 - 2026-12-21 `assembleRelease`：成功（含 R8/minify）；`2.3.8-web` APK 已發行。
