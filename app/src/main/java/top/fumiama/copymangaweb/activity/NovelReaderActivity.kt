@@ -4,7 +4,9 @@ import android.app.Activity
 import android.graphics.Color
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.text.Html
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -25,20 +27,18 @@ import top.fumiama.copymangaweb.tool.NovelChapterCodec
 import top.fumiama.copymangaweb.tool.NovelDownloadStore
 import top.fumiama.copymangaweb.tool.NovelReadingRecord
 import top.fumiama.copymangaweb.tool.NovelReadingStore
+import top.fumiama.copymangaweb.tool.NovelVerticalPager
 import top.fumiama.copymangaweb.tool.PropertiesTools
 import top.fumiama.copymangaweb.tool.NovelTraditional
+import top.fumiama.copymangaweb.tool.VerticalPage
 import java.io.File
-
-private class NovelReaderWebView(context: android.content.Context) : WebView(context) {
-    fun horizontalRange(): Int = computeHorizontalScrollRange()
-}
 
 class NovelReaderActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var root: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var textView: TextView
-    private lateinit var webView: NovelReaderWebView
+    private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private lateinit var toolbar: LinearLayout
     private lateinit var bottomBar: LinearLayout
@@ -52,18 +52,15 @@ class NovelReaderActivity : Activity() {
     private var moved = false
     private var pendingOffset: Int? = null
     private var verticalReading = false
-    private var verticalInitialized = false
-    private var verticalInitAttempts = 0
-    private var verticalLastRange = -1
-    private var verticalPitch = 0
-    private var verticalPageStep = 0
-    private var verticalGutterLeft = 0
-    private var verticalGutterRight = 0
+    private var verticalParagraphs: List<String>? = null
+    private var verticalPages: List<VerticalPage> = emptyList()
+    private var verticalPageIndex = 0
+    private var verticalPendingOffset: Int? = null
+    private var verticalRenderedPage = -1
+    private var verticalRows = 0
+    private var verticalBase = ""
     private var horizontalSwipe = false
     private var swipeAllowed = false
-    private lateinit var readerArea: FrameLayout
-    private lateinit var leftGutter: View
-    private lateinit var rightGutter: View
     private lateinit var properties: PropertiesTools
     private var loadedHtml: Pair<String, String>? = null
     private val slug by lazy { intent.getStringExtra(EXTRA_SLUG).orEmpty() }
@@ -80,16 +77,9 @@ class NovelReaderActivity : Activity() {
         root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = android.view.Gravity.CENTER })
         textView = TextView(this).apply { setPadding(42, 32, 42, 72); setTextIsSelectable(true) }
         scroll = ScrollView(this).apply { addView(textView); visibility = View.GONE }
-        webView = NovelReaderWebView(this).apply { visibility = View.GONE; settings.javaScriptEnabled = false; settings.builtInZoomControls = true; settings.displayZoomControls = false }
-        leftGutter = View(this).apply { visibility = View.GONE }
-        rightGutter = View(this).apply { visibility = View.GONE }
-        readerArea = FrameLayout(this).apply {
-            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(leftGutter, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.START))
-            addView(rightGutter, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END))
-        }
-        root.addView(readerArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        webView = WebView(this).apply { visibility = View.GONE; settings.javaScriptEnabled = false; settings.builtInZoomControls = true; settings.displayZoomControls = false }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         bottomBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val bookmarks = LinearLayout(this)
         bookmarks.addView(Button(this).apply { text = "加入書籤"; setOnClickListener { addBookmark() } }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -103,7 +93,14 @@ class NovelReaderActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) { seeking = true }
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) { positionLabel.text = "本卷 ${value / 10f}%"; jumpToOffset((maxOffset() * value / 1000f).toInt()) }
+                    if (!fromUser) return
+                    positionLabel.text = "本卷 ${value / 10f}%"
+                    if (verticalReading && webView.visibility == View.VISIBLE) {
+                        val last = (verticalPages.size - 1).coerceAtLeast(0)
+                        jumpToVerticalPage(((value.toLong() * last + 500) / 1000).toInt())
+                    } else {
+                        jumpToOffset((maxOffset() * value / 1000f).toInt())
+                    }
                 }
                 override fun onStopTrackingTouch(bar: SeekBar?) { seeking = false; updateProgress() }
             })
@@ -113,11 +110,17 @@ class NovelReaderActivity : Activity() {
         scroll.setOnScrollChangeListener { _, _, _, _, _ -> updateProgress() }
         webView.setOnScrollChangeListener { _, _, _, _, _ -> updateProgress() }
         textView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateProgress() }
+        webView.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (verticalReading && webView.visibility == View.VISIBLE && verticalParagraphs != null &&
+                (r - l != or - ol || b - t != ob - ot)) {
+                webView.post { repaginateVertical() }
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 view.post {
                     if (verticalReading) {
-                        scheduleVerticalInit()
+                        view.scrollTo(0, 0)
                     } else {
                         pendingOffset?.let { jumpToOffset(it); pendingOffset = null }
                         updateProgress()
@@ -242,11 +245,24 @@ class NovelReaderActivity : Activity() {
         webView.settings.setSupportZoom(!verticalReading)
         webView.settings.builtInZoomControls = !verticalReading
         ready = true; seek.isEnabled = true
-        if (isHtml || verticalReading) {
+        if (verticalReading) {
+            webView.settings.textZoom = 100
+            verticalParagraphs = withContext(Dispatchers.Default) {
+                if (isHtml) htmlToParagraphs(body) else NovelVerticalPager.paragraphs(body)
+            }
+            verticalBase = base
+            verticalPages = emptyList()
+            verticalPageIndex = 0
+            verticalPendingOffset = savedX
+            verticalRenderedPage = -1
             webView.visibility = View.VISIBLE
             scroll.visibility = View.GONE
-            loadedHtml = base to if (isHtml) body else plainToHtml(body)
-            pendingOffset = if (verticalReading) savedX else savedY
+            webView.post { repaginateVertical() }
+        } else if (isHtml) {
+            webView.visibility = View.VISIBLE
+            scroll.visibility = View.GONE
+            loadedHtml = base to body
+            pendingOffset = savedY
             loadStyledHtml()
         } else {
             scroll.visibility = View.VISIBLE
@@ -255,17 +271,8 @@ class NovelReaderActivity : Activity() {
         }
     }
 
-    private fun plainToHtml(text: String): String {
-        val body = text.replace("\r\n", "\n").split(Regex("\\n\\s*\\n"))
-            .filter { it.isNotBlank() }
-            .joinToString("") { paragraph ->
-                "<p>" + TextUtils.htmlEncode(paragraph).replace("\n", "<br>") + "</p>"
-            }
-        return "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body>$body</body></html>"
-    }
-
     private fun adjustNumber(key: String, delta: Float, min: Float, max: Float) {
-        val fraction = if (maxOffset() > 0) currentOffset().toFloat() / maxOffset() else 0f
+        val fraction = if (scroll.visibility == View.VISIBLE && maxOffset() > 0) currentOffset().toFloat() / maxOffset() else 0f
         val fallback = if (key == "novelFontSize") 19f else 1.5f
         val value = ((properties[key].toFloatOrNull() ?: fallback) + delta).coerceIn(min, max)
         properties[key] = value.toString(); applyAppearance()
@@ -288,7 +295,6 @@ class NovelReaderActivity : Activity() {
             else -> Triple(Color.rgb(250, 247, 238), Color.rgb(35, 35, 35), Color.rgb(230, 225, 214))
         }
         root.setBackgroundColor(background); scroll.setBackgroundColor(background); webView.setBackgroundColor(background)
-        leftGutter.setBackgroundColor(background); rightGutter.setBackgroundColor(background)
         textView.setTextColor(foreground); textView.textSize = font; textView.setLineSpacing(0f, spacing)
         toolbar.setBackgroundColor(background)
         bottomBar.setBackgroundColor(background)
@@ -304,51 +310,92 @@ class NovelReaderActivity : Activity() {
                 backgroundTintList = ColorStateList.valueOf(controlBackground)
             }
         }
-        if (webView.visibility == View.VISIBLE) { pendingOffset = currentOffset(); loadStyledHtml() }
-        updateVerticalMetrics()
+        if (webView.visibility == View.VISIBLE) {
+            if (verticalReading) {
+                repaginateVertical(currentOffset())
+            } else {
+                pendingOffset = currentOffset()
+                loadStyledHtml()
+            }
+        }
     }
 
-    private fun updateVerticalMetrics() {
-        if (!verticalReading || !::webView.isInitialized || webView.visibility != View.VISIBLE) {
-            if (::leftGutter.isInitialized) {
-                leftGutter.visibility = View.GONE
-                rightGutter.visibility = View.GONE
-            }
+    private fun htmlToParagraphs(html: String): List<String> {
+        val body = Regex("<body\\b[^>]*>(.*)</body>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(html)?.groupValues?.get(1) ?: html
+        val cleaned = body
+            .replace(Regex("<(head|script|style)\\b[^>]*>.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
+            .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), " ")
+        val text = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            Html.fromHtml(cleaned, Html.FROM_HTML_MODE_LEGACY)
+        } else {
+            @Suppress("DEPRECATION") Html.fromHtml(cleaned)
+        }.toString().replace("\uFFFC", "")
+        return NovelVerticalPager.paragraphs(text)
+    }
+
+    private fun verticalReady() =
+        verticalReading && webView.visibility == View.VISIBLE && verticalParagraphs != null
+
+    private fun repaginateVertical(preserveOffset: Int? = null) {
+        if (!verticalReady()) return
+        val paragraphs = verticalParagraphs ?: return
+        val keep = preserveOffset ?: verticalPendingOffset ?: currentOffset()
+        val width = webView.width
+        val height = webView.height
+        if (width <= 0 || height <= 0) {
+            verticalPendingOffset = keep
             return
         }
-        val width = webView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val scale = resources.displayMetrics.scaledDensity.takeIf { it > 0.1f }
-            ?: webView.scale.takeIf { it > 0.1f } ?: resources.displayMetrics.density
+        val dm = resources.displayMetrics
+        val density = dm.density.takeIf { it > 0.1f } ?: 1f
         val font = properties["novelFontSize"].toFloatOrNull() ?: 19f
         val spacing = properties["novelLineSpacing"].toFloatOrNull() ?: 1.5f
-        val pitch = (font * spacing * scale).toInt().coerceAtLeast(1)
-        val fit = (width / pitch).coerceAtLeast(3)
-        val columns = fit - 2
-        val contentWidth = columns * pitch
-        val right = ((width - contentWidth) / 2).coerceAtLeast(0)
-        val left = width - contentWidth - right
-        verticalPitch = pitch
-        verticalPageStep = contentWidth
-        verticalGutterLeft = left
-        verticalGutterRight = right
-        val leftParams = FrameLayout.LayoutParams((left + 12).coerceAtMost(width), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-            gravity = android.view.Gravity.START
+        val fontCss = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, font, dm) / density
+        val pitchCss = fontCss * spacing
+        val rows = (kotlin.math.floor(height / density / fontCss).toInt() - 5).coerceAtLeast(3)
+        val columns = (kotlin.math.floor((width / density - VERTICAL_SIDE_PAD * 2) / pitchCss).toInt() - 1).coerceAtLeast(1)
+        val pages = NovelVerticalPager.paginate(paragraphs, rows, columns)
+        verticalRows = rows
+        verticalPages = pages
+        verticalPendingOffset = null
+        verticalPageIndex = NovelVerticalPager.pageForOffset(pages, keep)
+        verticalRenderedPage = -1
+        renderVerticalPage()
+    }
+
+    private fun renderVerticalPage() {
+        if (!verticalReady() || verticalPages.isEmpty()) return
+        val page = verticalPages[verticalPageIndex.coerceIn(verticalPages.indices)]
+        val dm = resources.displayMetrics
+        val density = dm.density.takeIf { it > 0.1f } ?: 1f
+        val font = properties["novelFontSize"].toFloatOrNull() ?: 19f
+        val spacing = properties["novelLineSpacing"].toFloatOrNull() ?: 1.5f
+        val fontCss = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, font, dm) / density
+        val pitchCss = fontCss * spacing
+        val (background, foreground) = when (properties["novelTheme"]) {
+            "dark" -> "#262626" to "#e8e8e8"
+            "black" -> "#000000" to "#d2d2d2"
+            else -> "#faf7ee" to "#232323"
         }
-        val rightParams = FrameLayout.LayoutParams(right, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-            gravity = android.view.Gravity.END
+        val columns = page.columns.joinToString("") { column ->
+            "<div class=\"col\">${TextUtils.htmlEncode(column.text).replace(" ", "&nbsp;")}</div>"
         }
-        leftGutter.layoutParams = leftParams
-        rightGutter.layoutParams = rightParams
-        leftGutter.visibility = View.VISIBLE
-        rightGutter.visibility = View.VISIBLE
+        val style = "html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;}" +
+            "body{box-sizing:border-box;padding:${VERTICAL_TOP_PAD}px ${VERTICAL_SIDE_PAD}px;background:$background;color:$foreground;" +
+            "display:flex;flex-direction:row-reverse;justify-content:center;align-items:flex-start;}" +
+            ".col{flex:0 0 auto;width:${pitchCss}px;height:${verticalRows * fontCss}px;margin:0;padding:0;" +
+            "font-size:${fontCss}px;line-height:${pitchCss}px;writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;" +
+            "text-orientation:mixed;white-space:nowrap;overflow:hidden;}"
+        val html = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">" +
+            "<style>$style</style></head><body>$columns</body></html>"
+        verticalRenderedPage = verticalPageIndex
+        webView.loadDataWithBaseURL(verticalBase, html, "text/html", "UTF-8", null)
+        updateProgress()
     }
 
     private fun loadStyledHtml() {
         val (base, html) = loadedHtml ?: return
-        updateVerticalMetrics()
-        verticalInitialized = false
-        verticalInitAttempts = 0
-        verticalLastRange = -1
         val font = properties["novelFontSize"].toFloatOrNull() ?: 19f
         val spacing = properties["novelLineSpacing"].toFloatOrNull() ?: 1.5f
         val (background, foreground) = when (properties["novelTheme"]) {
@@ -356,20 +403,10 @@ class NovelReaderActivity : Activity() {
             "black" -> "#000000" to "#d2d2d2"
             else -> "#faf7ee" to "#232323"
         }
-        val scale = resources.displayMetrics.scaledDensity.takeIf { it > 0.1f }
-            ?: webView.scale.takeIf { it > 0.1f } ?: resources.displayMetrics.density
-        val lineHeight = if (verticalReading && verticalPitch > 0) "${verticalPitch / scale}px" else "$spacing"
-        val verticalCss = if (verticalReading && verticalPitch > 0) {
-            val leftPadding = verticalGutterLeft / scale
-            val rightPadding = verticalGutterRight / scale
-            "html,body{margin:0;padding:0;height:100%;width:max-content;box-sizing:border-box;}html{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;}body{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;text-orientation:mixed;padding:32px ${rightPadding}px 32px ${leftPadding}px;}p{margin:0;text-indent:2em;}img{max-height:80vh;max-width:100%;height:auto;}"
-        } else ""
-        val viewportMeta = if (verticalReading && !html.contains("name=\"viewport\"", true))
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">" else ""
-        val style = "<style>html,body{background:$background!important;color:$foreground!important;font-size:${font}px!important;line-height:$lineHeight!important;}img{max-width:100%;height:auto;}a{color:#6fa8dc;}$verticalCss</style>"
+        val style = "<style>html,body{background:$background!important;color:$foreground!important;font-size:${font}px!important;line-height:$spacing!important;}img{max-width:100%;height:auto;}a{color:#6fa8dc;}</style>"
         val styled = if (html.contains("</head>", true))
-            html.replace(Regex("</head>", RegexOption.IGNORE_CASE), "$viewportMeta$style</head>")
-        else viewportMeta + style + html
+            html.replace(Regex("</head>", RegexOption.IGNORE_CASE), "$style</head>")
+        else style + html
         webView.loadDataWithBaseURL(base, styled, "text/html", "UTF-8", null)
     }
 
@@ -391,92 +428,62 @@ class NovelReaderActivity : Activity() {
         )
     }
 
-    private fun scheduleVerticalInit() {
-        verticalInitialized = false
-        verticalInitAttempts = 0
-        verticalLastRange = -1
-        webView.postDelayed({ tryInitVertical() }, 100)
-    }
-
-    private fun tryInitVertical() {
-        if (!verticalReading || webView.visibility != View.VISIBLE) return
-        val range = webView.horizontalRange()
-        val width = webView.width.coerceAtLeast(1)
-        if (range <= width) {
-            if (++verticalInitAttempts < 50) {
-                webView.postDelayed({ tryInitVertical() }, 100)
-                return
-            }
-        } else if (range != verticalLastRange) {
-            verticalLastRange = range
-            if (++verticalInitAttempts < 50) {
-                webView.postDelayed({ tryInitVertical() }, 100)
-                return
-            }
-        }
-        verticalInitialized = true
-        val pending = pendingOffset ?: 0
-        pendingOffset = null
-        jumpToOffset(pending)
-        updateProgress()
-    }
-
-    private fun horizontalMax(): Int =
-        (webView.horizontalRange() - webView.width).coerceAtLeast(0)
-
     private fun maxOffset(): Int = when {
-        webView.visibility == View.VISIBLE && verticalReading -> horizontalMax()
         webView.visibility == View.VISIBLE ->
             (webView.contentHeight * webView.scale - webView.height).toInt().coerceAtLeast(0)
         else -> (textView.height - scroll.height).coerceAtLeast(0)
     }
 
     private fun currentOffset(): Int = when {
-        webView.visibility == View.VISIBLE && verticalReading -> {
-            if (!verticalInitialized) 0 else {
-                val max = horizontalMax()
-                (max - webView.scrollX).coerceIn(0, max)
-            }
-        }
+        webView.visibility == View.VISIBLE && verticalReading ->
+            verticalPages.getOrNull(verticalPageIndex)?.start ?: verticalPendingOffset ?: 0
         webView.visibility == View.VISIBLE -> webView.scrollY
         scroll.visibility == View.VISIBLE -> scroll.scrollY
         else -> 0
     }
 
     private fun jumpToOffset(offset: Int) {
-        if (verticalReading && webView.visibility == View.VISIBLE && !verticalInitialized) {
-            pendingOffset = offset
+        if (verticalReading && webView.visibility == View.VISIBLE) {
+            if (verticalPages.isEmpty()) {
+                verticalPendingOffset = offset
+                return
+            }
+            jumpToVerticalPage(NovelVerticalPager.pageForOffset(verticalPages, offset))
             return
         }
-        val max = maxOffset()
-        val vertical = verticalReading && webView.visibility == View.VISIBLE
-        val step = verticalPageStep
-        val requested = if (vertical && step > 0) {
-            when {
-                offset <= 0 -> 0
-                offset >= max -> max
-                else -> ((offset + step / 2) / step) * step
-            }
-        } else offset
-        val target = requested.coerceIn(0, max)
-        if (webView.visibility == View.VISIBLE) {
-            if (vertical) webView.scrollTo((max - target).coerceAtLeast(0), 0)
-            else webView.scrollTo(0, target)
-        } else scroll.scrollTo(0, target)
+        val target = offset.coerceIn(0, maxOffset())
+        if (webView.visibility == View.VISIBLE) webView.scrollTo(0, target) else scroll.scrollTo(0, target)
     }
 
-    private fun pageSize(): Int = when {
-        webView.visibility == View.VISIBLE && verticalReading && verticalPageStep > 0 -> verticalPageStep
-        webView.visibility == View.VISIBLE -> if (verticalReading) webView.width else webView.height
-        else -> scroll.height
-    }.coerceAtLeast(1)
+    private fun jumpToVerticalPage(index: Int) {
+        if (verticalPages.isEmpty()) return
+        val target = index.coerceIn(0, verticalPages.size - 1)
+        if (target == verticalRenderedPage) {
+            verticalPageIndex = target
+            updateProgress()
+            return
+        }
+        verticalPageIndex = target
+        renderVerticalPage()
+    }
+
+    private fun pageSize(): Int =
+        (if (webView.visibility == View.VISIBLE) webView.height else scroll.height).coerceAtLeast(1)
 
     private fun scrollForward() {
+        if (verticalReading && webView.visibility == View.VISIBLE) {
+            jumpToVerticalPage(verticalPageIndex + 1)
+            return
+        }
         jumpToOffset(currentOffset() + pageSize())
         updateProgress()
     }
 
     private fun scrollBack() {
+        if (verticalReading && webView.visibility == View.VISIBLE) {
+            jumpToVerticalPage(verticalPageIndex - 1)
+            return
+        }
         jumpToOffset(currentOffset() - pageSize())
         updateProgress()
     }
@@ -499,9 +506,14 @@ class NovelReaderActivity : Activity() {
 
     private fun updateProgress() {
         if (!seeking && ::seek.isInitialized) {
-            val max = maxOffset()
-            seek.progress = if (max <= 0) 0 else (currentOffset().toLong() * 1000 / max).toInt().coerceIn(0, 1000)
-            positionLabel.text = "本卷 ${seek.progress / 10f}%"
+            val progress = if (webView.visibility == View.VISIBLE && verticalReading) {
+                if (verticalPages.size <= 1) 0 else verticalPageIndex * 1000 / (verticalPages.size - 1)
+            } else {
+                val max = maxOffset()
+                if (max <= 0) 0 else (currentOffset().toLong() * 1000 / max).toInt().coerceIn(0, 1000)
+            }
+            seek.progress = progress
+            positionLabel.text = "本卷 ${progress / 10f}%"
         }
     }
 
@@ -594,6 +606,8 @@ class NovelReaderActivity : Activity() {
     override fun onDestroy() { scope.cancel(); webView.destroy(); super.onDestroy() }
 
     companion object {
+        private const val VERTICAL_SIDE_PAD = 16f
+        private const val VERTICAL_TOP_PAD = 24f
         const val EXTRA_SLUG = "novel_slug"; const val EXTRA_BOOK_NAME = "novel_book_name"
         const val EXTRA_VOLUME_ID = "novel_volume_id"; const val EXTRA_VOLUME_NAME = "novel_volume_name"
     }
