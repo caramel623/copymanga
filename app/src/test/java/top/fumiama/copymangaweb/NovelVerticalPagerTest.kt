@@ -40,6 +40,22 @@ class NovelVerticalPagerTest {
     }
 
     @Test
+    fun paginateWithThreeRowsKeepsEveryColumnWithinLimit() {
+        val cols = NovelVerticalPager.paginate(listOf("甲乙丙丁戊"), rows = 3, columns = 10)
+            .flatMap { it.columns }.map { it.text }
+
+        assertEquals(listOf("　　甲", "乙丙丁", "戊"), cols)
+    }
+
+    @Test
+    fun paginateNeverSplitsSurrogatePairs() {
+        val cols = NovelVerticalPager.paginate(listOf("甲𠮷乙丙"), rows = 4, columns = 10)
+            .flatMap { it.columns }.map { it.text }
+
+        assertEquals(listOf("　　甲𠮷", "乙丙"), cols)
+    }
+
+    @Test
     fun pageForOffsetClampsToContainingPage() {
         val pages = NovelVerticalPager.paginate(listOf("甲乙丙丁戊己庚辛", "壬癸"), rows = 4, columns = 2)
 

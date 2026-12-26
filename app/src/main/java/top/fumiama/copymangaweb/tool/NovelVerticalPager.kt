@@ -16,7 +16,7 @@ object NovelVerticalPager {
             .filter { it.isNotEmpty() }
 
     fun paginate(paragraphs: List<String>, rows: Int, columns: Int): List<VerticalPage> {
-        val maxRows = rows.coerceAtLeast(4)
+        val maxRows = rows.coerceAtLeast(3)
         val maxColumns = columns.coerceAtLeast(1)
         val allColumns = ArrayList<VerticalColumn>()
         var offset = 0
@@ -29,7 +29,7 @@ object NovelVerticalPager {
             var first = true
             while (index < paragraph.length) {
                 val capacity = if (first) maxRows - INDENT.length else maxRows
-                val end = breakColumn(paragraph, index, minOf(index + capacity, paragraph.length))
+                val end = breakColumn(paragraph, index, codePointEnd(paragraph, index, capacity))
                 val chunk = paragraph.substring(index, end)
                 allColumns += VerticalColumn(if (first) INDENT + chunk else chunk, offset + index)
                 index = end
@@ -41,14 +41,30 @@ object NovelVerticalPager {
         return allColumns.chunked(maxColumns).map { cols -> VerticalPage(cols, cols.first().start) }
     }
 
-    private fun breakColumn(text: String, start: Int, limit: Int): Int {
-        var end = limit
-        if (end >= text.length) return end
-        while (end > start + 1) {
-            if (text[end] in CLOSING || text[end - 1] in OPENING) end-- else break
+    private fun codePointEnd(text: String, start: Int, capacity: Int): Int {
+        var end = start
+        var count = 0
+        while (end < text.length && count < capacity) {
+            end += Character.charCount(text.codePointAt(end))
+            count++
         }
         return end
     }
+
+    private fun breakColumn(text: String, start: Int, limit: Int): Int {
+        var end = limit
+        if (end >= text.length) return end
+        val minEnd = start + Character.charCount(text.codePointAt(start))
+        while (end > minEnd) {
+            val lastStart = previousCodePointStart(text, end, start)
+            if (text[end] in CLOSING || text[lastStart] in OPENING) end = lastStart else break
+        }
+        return end
+    }
+
+    private fun previousCodePointStart(text: String, end: Int, start: Int): Int =
+        if (end - 2 >= start && text[end - 1].isLowSurrogate() && text[end - 2].isHighSurrogate()) end - 2
+        else end - 1
 
     fun pageForOffset(pages: List<VerticalPage>, offset: Int): Int {
         var page = 0
