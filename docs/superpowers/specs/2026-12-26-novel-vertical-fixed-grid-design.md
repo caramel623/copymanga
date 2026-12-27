@@ -9,7 +9,7 @@
 ## 做法
 
 - 直式模式把章節內容轉純文字：純文字維持原樣；HTML 以 `<p>`／`<br>` 等轉成換行後用 `Html.fromHtml` 取文字（圖片物件字元移除）。每段另起新欄，首欄加兩個全角空格縮排。
-- 依 WebView 尺寸、字級、行距計算（直式 WebView 設 `textZoom = 100`，字級由 SP 轉 CSS px，CSS px ↔ 裝置像素固定用 density）：
+- 依 WebView 尺寸、字級、行距計算（直式 WebView 設 `textZoom = 100`，字級由 SP 轉 CSS px；CSS px ↔ 裝置像素以 WebView 實際縮放 `webView.scale` 換算，因為部分裝置會覆寫 Activity density，另以系統 density 後備）：
   - 每欄字數 `rows = floor(高度 / 字級像素) - 5`（含上下留白與 2 字安全量）。
   - 每頁欄數 `columns = floor((寬度 - 左右留白) / 欄寬) - 1`（再多留一欄安全量）。
 - 文字依 `rows` 切欄（避開欄首關閉標點與欄尾開啟標點），再依 `columns` 切頁；每欄記錄原文字元位置供續傳／書籤。
@@ -29,3 +29,4 @@
 - `NovelDataExporterTest`：舊格式沒有 `scrollXIsChar` 時視為非字元位置，新舊格式可往返。
 - `testDebugUnitTest`、`assembleDebug` 通過。
 - 桌面 Chromium 以手機比例視口與相同 CSS 檢查：欄位由右至左、每欄文字不超出欄框、無裁切。
+- MOMOBOOK（Android 11、WebView 153、Activity density 1.5／WebView scale 1.875）與 XQ-DC72（Android 17、density 2.625、font_scale 1.15）實機驗證：首次載入即繪製、工具列開關重排不遮字、字級調整與水平翻頁正常。

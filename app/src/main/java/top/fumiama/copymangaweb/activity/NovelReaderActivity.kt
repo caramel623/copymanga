@@ -124,6 +124,7 @@ class NovelReaderActivity : Activity() {
                 view.post {
                     if (verticalReading) {
                         view.scrollTo(0, 0)
+                        view.invalidate()
                     } else {
                         pendingOffset?.let { jumpToOffset(it); pendingOffset = null }
                         updateProgress()
@@ -325,10 +326,17 @@ class NovelReaderActivity : Activity() {
         }
     }
 
-    private fun verticalFontCss(density: Float): Pair<Float, Float> {
+    private fun webCssScale(): Float =
+        // WebView CSS px scale can differ from Activity density when the device overrides per-app density.
+        webView.scale.takeIf { it > 0.1f }
+            ?: android.content.res.Resources.getSystem().displayMetrics.density.takeIf { it > 0.1f }
+            ?: resources.displayMetrics.density.takeIf { it > 0.1f }
+            ?: 1f
+
+    private fun verticalFontCss(cssScale: Float): Pair<Float, Float> {
         val font = properties["novelFontSize"].toFloatOrNull() ?: 19f
         val spacing = properties["novelLineSpacing"].toFloatOrNull() ?: 1.5f
-        val fontCss = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, font, resources.displayMetrics) / density
+        val fontCss = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, font, resources.displayMetrics) / cssScale
         return fontCss to fontCss * spacing
     }
 
@@ -365,11 +373,10 @@ class NovelReaderActivity : Activity() {
             verticalPendingOffset = keep
             return
         }
-        val dm = resources.displayMetrics
-        val density = dm.density.takeIf { it > 0.1f } ?: 1f
-        val (fontCss, pitchCss) = verticalFontCss(density)
-        val rows = (kotlin.math.floor(height / density / fontCss).toInt() - 5).coerceAtLeast(3)
-        val columns = (kotlin.math.floor((width / density - VERTICAL_SIDE_PAD * 2) / pitchCss).toInt() - 1).coerceAtLeast(1)
+        val cssScale = webCssScale()
+        val (fontCss, pitchCss) = verticalFontCss(cssScale)
+        val rows = (kotlin.math.floor(height / cssScale / fontCss).toInt() - 5).coerceAtLeast(3)
+        val columns = (kotlin.math.floor((width / cssScale - VERTICAL_SIDE_PAD * 2) / pitchCss).toInt() - 1).coerceAtLeast(1)
         val pages = NovelVerticalPager.paginate(paragraphs, rows, columns)
         verticalRows = rows
         verticalPages = pages
@@ -383,9 +390,8 @@ class NovelReaderActivity : Activity() {
     private fun renderVerticalPage() {
         if (!verticalReady() || verticalPages.isEmpty()) return
         val page = verticalPages[verticalPageIndex.coerceIn(verticalPages.indices)]
-        val dm = resources.displayMetrics
-        val density = dm.density.takeIf { it > 0.1f } ?: 1f
-        val (fontCss, pitchCss) = verticalFontCss(density)
+        val cssScale = webCssScale()
+        val (fontCss, pitchCss) = verticalFontCss(cssScale)
         val (background, foreground) = htmlThemeColors()
         val columns = page.columns.joinToString("") { column ->
             "<div class=\"col\">${TextUtils.htmlEncode(column.text).replace(" ", "&nbsp;")}</div>"
