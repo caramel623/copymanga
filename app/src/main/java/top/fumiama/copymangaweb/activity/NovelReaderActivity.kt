@@ -375,7 +375,7 @@ class NovelReaderActivity : Activity() {
         }
         val cssScale = webCssScale()
         val (fontCss, pitchCss) = verticalFontCss(cssScale)
-        val rows = (kotlin.math.floor(height / cssScale / fontCss).toInt() - 5).coerceAtLeast(3)
+        val rows = (kotlin.math.floor((height / cssScale - VERTICAL_TOP_PAD * 2) / fontCss).toInt()).coerceAtLeast(3)
         val columns = (kotlin.math.floor((width / cssScale - VERTICAL_SIDE_PAD * 2) / pitchCss).toInt() - 1).coerceAtLeast(1)
         val pages = NovelVerticalPager.paginate(paragraphs, rows, columns)
         verticalRows = rows
@@ -398,7 +398,7 @@ class NovelReaderActivity : Activity() {
         }
         val style = "html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;}" +
             "body{box-sizing:border-box;padding:${VERTICAL_TOP_PAD}px ${VERTICAL_SIDE_PAD}px;background:$background;color:$foreground;" +
-            "display:flex;flex-direction:row-reverse;justify-content:center;align-items:flex-start;}" +
+            "display:flex;flex-direction:row-reverse;justify-content:center;align-items:center;}" +
             ".col{flex:0 0 auto;width:${pitchCss}px;height:${verticalRows * fontCss}px;margin:0;padding:0;" +
             "font-size:${fontCss}px;line-height:${pitchCss}px;writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;" +
             "text-orientation:mixed;white-space:nowrap;overflow:hidden;}"
