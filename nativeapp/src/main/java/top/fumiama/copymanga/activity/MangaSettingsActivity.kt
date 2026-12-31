@@ -26,6 +26,7 @@ class MangaSettingsActivity : Activity() {
     private lateinit var properties: PropertiesTools
     private val modeValues = arrayOf("spoof", "traditional")
     private val versionValues = arrayOf("3.1.2", "3.0.6")
+    private val cellularRetryValues = arrayOf("true", "false")
     private val compressValues = arrayOf("true", "false")
     private val fields = mutableListOf<Triple<String, Spinner, Array<String>>>()
 
@@ -49,10 +50,18 @@ class MangaSettingsActivity : Activity() {
         binding.settingsVersion.setSelection(versionValues.indexOf(version).coerceAtLeast(0))
         fields += Triple("mangaSpoofVersion", binding.settingsVersion, versionValues)
         add(
+            binding.settingsCellularRetry, "mangaCellularRetry", cellularRetryValues,
+            arrayOf("開啟：210 時以行動網路重試 API", "關閉：只用目前網路"), "true"
+        )
+        add(
             binding.settingsCompressZip, "compressZip", compressValues,
             arrayOf("每個章節壓縮成單一 ZIP", "儲存為未壓縮資料夾"), "true"
         )
 
+        binding.settingsResetIdentity.setOnClickListener {
+            MangaApiClient(this).resetNetworkState()
+            Toast.makeText(this, "已重置網路指紋、冷卻與主機快取", Toast.LENGTH_SHORT).show()
+        }
         binding.settingsApiTest.setOnClickListener {
             startActivity(Intent(this, MangaApiTestActivity::class.java))
         }

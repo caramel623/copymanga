@@ -10,6 +10,7 @@ import top.fumiama.copymanga.manga.MangaApiException
 import top.fumiama.copymanga.manga.MangaIdentity
 import top.fumiama.copymanga.manga.MangaIdentityStore
 import top.fumiama.copymanga.manga.MangaModels
+import top.fumiama.copymanga.manga.MangaRiskStore
 import java.net.URLEncoder
 import java.security.MessageDigest
 
@@ -48,6 +49,9 @@ class MangaApiTestActivity : Activity() {
         )
         Thread {
             val lines = mutableListOf<String>()
+            val state = MangaRiskStore(this).networkState()
+            lines += "傳輸：${state.transport}｜行動網路可用：${state.cellularAvailable}\n" +
+                "目前偽裝指紋：${spoof.deviceInfo} / ${spoof.device} / ${spoof.pseudoid}"
             cases.forEach { case ->
                 val label = "${case.label} [v=${case.version}, sig=${case.includeSignature}]"
                 try {
