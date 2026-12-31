@@ -235,5 +235,14 @@
             android:background="@drawable/bg_accent"
             android:text="儲存設定"
             android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/settingsGithub"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_surface"
+            android:text="GitHub Releases（下載更新）"
+            android:textColor="@color/accent" />
     </LinearLayout>
 </ScrollView>

@@ -81,6 +81,13 @@ class MangaSettingsActivity : Activity() {
             Toast.makeText(this, "設定已儲存", Toast.LENGTH_SHORT).show()
             finish()
         }
+        binding.settingsGithub.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)))
+            }.onFailure {
+                Toast.makeText(this, "無法開啟 GitHub 連結", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onResume() {
@@ -232,5 +239,6 @@ class MangaSettingsActivity : Activity() {
         private const val EXPORT_NOVEL_DATA_REQUEST = 61
         private const val IMPORT_NOVEL_DATA_REQUEST = 62
         private const val IMPORT_LEGACY_DATA_REQUEST = 63
+        private const val GITHUB_RELEASES_URL = "https://github.com/caramel623/copymanga/releases"
     }
 }
