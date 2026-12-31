@@ -85,6 +85,8 @@
 
 `2.3.13-web` 已於 2026-12-31 發行：設定新增「匯出所有資料」，輸出明文 `.cmbackup`（JSON）供新版 `Copy漫畫` 遷移使用，包含帳號密碼、網站登入 Token、可攜設定、小說收藏／閱讀紀錄／書籤、下載紀錄與可取得的漫畫導覽狀態；匯出前會顯示明文警告。下一步依 `2026-12-31-native-manga-ui-design.md` 建立 `:nativeapp`（`Copy漫畫`）。
 
+新版原生 App `:nativeapp`（`Copy漫畫 3.0.0`，applicationId `top.fumiama.copymanga`）已完成 P0–P4 主要功能：API 核心與簽章、舊版 `.cmbackup` 匯入、原生首頁／搜尋／詳情／章節列表、原生閱讀器與閱讀進度、API 測試面板與網路模式設定、API 章節下載（前景服務／checkpoint／ZIP 離線閱讀）、原生登入／Token、本地書架／線上收藏、小說書架／詳情／閱讀器／EPUB 功能移植。已用 MOMOBOOK 上實際匯出的 `.cmbackup` 在裝置測試完成匯入驗證；呈現簡約亮色系並套用系統列安全內距。舊版 `:app` 與新版 `:nativeapp` 共用同一把簽章金鑰。
+
 `2.3.12-web` 已於 2026-12-29 發行（測試版）：小說直式排版改依扣除上下留白後的可用高度計算欄列數，並將欄位垂直置中，使頁面上下留白一致，修正下方多出留白的問題。
 
 `2.3.11-web` 已於 2026-12-27 發行（測試版）：小說直式分頁改用 WebView 實際 CSS 縮放換算，修正 MOMOBOOK（Activity density 與 WebView 縮放不同）直式文字被裁切的問題，並補上首次載入完成後強制重繪；已在 MOMOBOOK（Android 11）與 XQ-DC72（Android 17）實機驗證直式顯示、工具列開關、字級調整與翻頁。
@@ -115,6 +117,9 @@
 
 ## 最近測試結果
 
+- 2026-12-31 `:nativeapp:testDebugUnitTest`：成功，19 項測試通過（簽章、標頭、210 解析、模型、快取、備份合併、閱讀歷史、下載 checkpoint）。
+- 2026-12-31 `:nativeapp:connectedDebugAndroidTest`：在 MOMOBOOK 以實際匯出的 `copymanga_backup_20261231_155952.cmbackup` 驗證匯入成功（帳號密碼、小說 186 本收藏、52 筆閱讀紀錄、書籤與設定）。
+- 2026-12-31 `:nativeapp:assembleRelease`：成功（含 R8/minify）；`Copy漫畫 3.0.0` release APK 已建置並安裝到 MOMOBOOK／XQ-DC72。
 - 2026-12-31 `testDebugUnitTest`：成功，新增 `LegacyBackupFormatTest`、`LegacyBackupCollectorTest`（備份格式 roundtrip、格式／版本驗證、設定過濾、書籤收集）。
 - 2026-12-31 `assembleRelease`：成功（含 R8/minify）；`2.3.13-web` 匯出功能版本已發行。
 - 2026-12-29 `testDebugUnitTest`：成功，38 項測試通過（直式固定欄列分頁、代理對、舊 scrollX 遷移、工具列與列數下限）。
