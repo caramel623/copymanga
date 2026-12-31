@@ -34,5 +34,10 @@
         <activity android:name=".activity.MangaSettingsActivity" />
         <activity android:name=".activity.MangaApiTestActivity" />
         <activity android:name=".activity.MangaDownloadActivity" />
+        <activity android:name=".activity.MangaLoginActivity" />
+        <activity android:name=".activity.MangaLibraryActivity" />
+        <activity android:name=".activity.NovelLibraryActivity" />
+        <activity android:name=".activity.NovelDetailActivity" />
+        <activity android:name=".activity.NovelReaderActivity" />
     </application>
 </manifest>

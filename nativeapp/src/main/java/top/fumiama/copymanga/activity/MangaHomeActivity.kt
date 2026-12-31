@@ -33,7 +33,7 @@ class MangaHomeActivity : Activity() {
         binding.navHome.setOnClickListener { binding.homeScroll.smoothScrollTo(0, 0) }
         binding.navSearch.setOnClickListener { startActivity(Intent(this, MangaSearchActivity::class.java)) }
         binding.navShelf.setOnClickListener {
-            Toast.makeText(this, "書架與閱讀歷史將於下一階段提供", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this, MangaLibraryActivity::class.java))
         }
         binding.navMe.setOnClickListener { showMe() }
         loadHome(force = false)
@@ -135,13 +135,36 @@ class MangaHomeActivity : Activity() {
     }
 
     private fun showMe() {
+        val token = top.fumiama.copymanga.tool.MangaSessionStore(this).loadToken()
+        val account = top.fumiama.copymanga.tool.LocalCredentialStore(this).load()?.first.orEmpty()
+        val status = if (!token.isNullOrBlank()) "已登入${if (account.isNotBlank()) "（$account）" else ""}" else "尚未登入"
         AlertDialog.Builder(this)
-            .setTitle("我的")
-            .setMessage("Copy漫畫 ${BuildConfig.VERSION_NAME}\n\n可從舊版 App 匯出 .cmbackup 後在此匯入。")
-            .setNeutralButton("設定") { _, _ ->
-                startActivity(Intent(this, MangaSettingsActivity::class.java))
+            .setTitle("我的・$status")
+            .setItems(arrayOf(
+                if (!token.isNullOrBlank()) "登出" else "登入",
+                "小說書架",
+                "設定",
+                "匯入舊版資料"
+            )) { _, which ->
+                when (which) {
+                    0 -> if (!token.isNullOrBlank()) {
+                        AlertDialog.Builder(this)
+                            .setTitle("登出")
+                            .setMessage("確定要登出目前帳號嗎？儲存的帳號密碼會保留。")
+                            .setPositiveButton("登出") { _, _ ->
+                                MangaApiClient(this).logout()
+                                Toast.makeText(this, "已登出", Toast.LENGTH_SHORT).show()
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    } else {
+                        startActivity(Intent(this, MangaLoginActivity::class.java))
+                    }
+                    1 -> startActivity(Intent(this, NovelLibraryActivity::class.java))
+                    2 -> startActivity(Intent(this, MangaSettingsActivity::class.java))
+                    3 -> openImportBackup()
+                }
             }
-            .setPositiveButton("匯入舊版資料") { _, _ -> openImportBackup() }
             .setNegativeButton("關閉", null)
             .show()
     }

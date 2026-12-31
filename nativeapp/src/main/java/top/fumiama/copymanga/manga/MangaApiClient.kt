@@ -1,7 +1,9 @@
 package top.fumiama.copymanga.manga
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONObject
+import top.fumiama.copymanga.tool.LocalCredentialStore
 import top.fumiama.copymanga.tool.MangaSessionStore
 import top.fumiama.copymanga.tool.PropertiesTools
 import java.io.File
@@ -165,6 +167,89 @@ class MangaApiClient(private val context: Context) {
             )
         }
         return MangaModels.parseChapterDetail(results)
+    }
+
+    fun bookshelf(limit: Int = 50, offset: Int = 0): List<MangaComic> {
+        val results = getResults(
+            "/api/v3/member/collect/comics",
+            params = mapOf(
+                "free_type" to "1",
+                "limit" to limit.toString(),
+                "offset" to offset.toString(),
+                "ordering" to "-datetime_modifier",
+                "_update" to "true",
+                "platform" to "3"
+            ),
+            cacheTtlMs = 60 * 1000L,
+            forceRefresh = true
+        )
+        val list = results.optJSONArray("list") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val comic = item.optJSONObject("comic") ?: return@mapNotNull null
+            MangaModels.parseComic(comic)
+        }
+    }
+
+    fun isLoggedIn(): Boolean = !sessionStore.loadToken().isNullOrBlank()
+
+    fun login(username: String, password: String): String {
+        require(username.isNotBlank() && password.isNotBlank()) { "請輸入帳號與密碼" }
+        val salt = kotlin.random.Random.nextInt(0, 10000)
+        val encodedPassword = Base64.encodeToString(
+            "$password-$salt".toByteArray(Charsets.UTF_8), Base64.NO_WRAP
+        )
+        val body = buildString {
+            append("username=").append(encode(username.trim()))
+            append("&password=").append(encode(encodedPassword))
+            append("&salt=").append(salt)
+        }
+        val version = spoofVersion()
+        val mode = networkMode()
+        val identity = when (mode) {
+            MangaNetworkMode.SPOOF -> identityStore.spoofIdentity()
+            MangaNetworkMode.TRADITIONAL -> identityStore.traditionalIdentity()
+        }
+        val headers = MangaHeaders.buildHeaders(version = version, identity = identity, token = null)
+        var lastError: Exception? = null
+        for (host in HOSTS) {
+            try {
+                val connection = (URL("https://$host/api/v3/login").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                }
+                try {
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val envelope = MangaResponseParser.parseEnvelope(text, status)
+                    val results = envelope.optJSONObject("results") ?: JSONObject()
+                    val token = results.optString("token").ifBlank {
+                        results.optString("access_token")
+                    }.ifBlank {
+                        results.optJSONObject("user")?.optString("token").orEmpty()
+                    }
+                    if (token.isBlank()) throw MangaApiException(status, envelope.optInt("code", -1), "登入回應沒有 Token")
+                    sessionStore.saveToken(token)
+                    LocalCredentialStore(appContext).save(username.trim(), password)
+                    return token
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        throw lastError ?: MangaApiException(null, null, "登入失敗")
+    }
+
+    fun logout() {
+        sessionStore.clearToken()
     }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
