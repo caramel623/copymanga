@@ -31,6 +31,7 @@ class MangaHomeActivity : Activity() {
         top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
         binding.homeRetry.setOnClickListener { loadHome(force = true) }
         binding.navHome.setOnClickListener { binding.homeScroll.smoothScrollTo(0, 0) }
+        binding.navNovel.setOnClickListener { startActivity(Intent(this, NovelLibraryActivity::class.java)) }
         binding.navSearch.setOnClickListener { startActivity(Intent(this, MangaSearchActivity::class.java)) }
         binding.navShelf.setOnClickListener {
             startActivity(Intent(this, MangaLibraryActivity::class.java))
@@ -42,6 +43,7 @@ class MangaHomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         binding.navHome.setTextColor(getColor(R.color.accent))
+        binding.navNovel.setTextColor(getColor(R.color.muted))
         binding.navSearch.setTextColor(getColor(R.color.muted))
         binding.navShelf.setTextColor(getColor(R.color.muted))
         binding.navMe.setTextColor(getColor(R.color.muted))
@@ -62,6 +64,7 @@ class MangaHomeActivity : Activity() {
                     binding.homeProgress.visibility = View.GONE
                     binding.homeStatusBox.visibility = View.GONE
                     binding.homeScroll.visibility = View.VISIBLE
+                    binding.homeContent.addView(buildNovelSection())
                     home.sections.forEach { binding.homeContent.addView(buildSection(it)) }
                     if (home.sections.isEmpty()) showHomeError("目前沒有可顯示的漫畫")
                 }.onFailure { showHomeError(it.message ?: "載入失敗") }
@@ -75,6 +78,85 @@ class MangaHomeActivity : Activity() {
         binding.homeStatus.text = message
         binding.homeRetry.visibility = View.VISIBLE
         binding.homeScroll.visibility = View.INVISIBLE
+    }
+
+    private fun buildNovelSection(): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(8))
+        }
+        header.addView(TextView(this).apply {
+            text = "輕小說"
+            textSize = 18f
+            setTextColor(getColor(R.color.text))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(TextView(this).apply {
+            text = "查看全部 ›"
+            textSize = 13f
+            setTextColor(getColor(R.color.accent))
+            setPadding(dp(8), dp(6), 0, dp(6))
+            setOnClickListener { startActivity(Intent(this@MangaHomeActivity, NovelLibraryActivity::class.java)) }
+        })
+        container.addView(header)
+        val shelf = top.fumiama.copymanga.tool.NovelShelfStore(this).list()
+        if (shelf.isEmpty()) {
+            container.addView(TextView(this).apply {
+                text = "尚無本地輕小說，點此開啟小說書架或匯入舊版資料"
+                textSize = 13f
+                setTextColor(getColor(R.color.muted))
+                setPadding(dp(16), dp(4), dp(16), dp(4))
+                setOnClickListener { startActivity(Intent(this@MangaHomeActivity, NovelLibraryActivity::class.java)) }
+            })
+            return container
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), 0, dp(4), 0)
+        }
+        shelf.take(8).forEach { novel ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(12)
+                }
+                isClickable = true
+                setOnClickListener {
+                    startActivity(
+                        Intent(this@MangaHomeActivity, NovelDetailActivity::class.java)
+                            .putExtra(NovelDetailActivity.EXTRA_SLUG, novel.slug)
+                    )
+                }
+            }
+            val cover = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(96), dp(128))
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.bg_cover)
+                clipToOutline = true
+                contentDescription = "〈${novel.name}〉封面"
+            }
+            if (novel.cover.isNotBlank()) Glide.with(this).load(novel.cover).into(cover)
+            card.addView(cover)
+            card.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+                text = novel.name
+                textSize = 13f
+                setTextColor(getColor(R.color.text))
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(card)
+        }
+        container.addView(row)
+        return container
     }
 
     private fun buildSection(section: MangaHomeSection): View {

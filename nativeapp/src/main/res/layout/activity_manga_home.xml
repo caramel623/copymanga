@@ -104,6 +104,16 @@
             android:textSize="13sp" />
 
         <TextView
+            android:id="@+id/navNovel"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="小說"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
+
+        <TextView
             android:id="@+id/navSearch"
             android:layout_width="0dp"
             android:layout_height="match_parent"
