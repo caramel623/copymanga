@@ -34,6 +34,14 @@ class MangaCoreTest {
     }
 
     @Test
+    fun waitSecondsParseSecondsMinutesHours() {
+        assertEquals(42, MangaResponseParser.parseWaitSeconds("Expected available in 42 seconds"))
+        assertEquals(300, MangaResponseParser.parseWaitSeconds("請等待5分鐘"))
+        assertEquals(3600, MangaResponseParser.parseWaitSeconds("請等待1小時，限制會自動解除"))
+        assertEquals(null, MangaResponseParser.parseWaitSeconds("請稍後再試"))
+    }
+
+    @Test
     fun parseRateLimitMessageExtractsWaitSeconds() {
         try {
             MangaResponseParser.parseEnvelope("""{"code":210,"message":"Expected available in 42 seconds"}""", 210)

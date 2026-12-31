@@ -12,7 +12,16 @@ class MangaApiException(
 ) : Exception(message)
 
 object MangaResponseParser {
-    private val WAIT_REGEX = Regex("(\\d+)\\s*seconds?", RegexOption.IGNORE_CASE)
+    private val WAIT_SECONDS_REGEX = Regex("(\\d+)\\s*(?:seconds?|秒)", RegexOption.IGNORE_CASE)
+    private val WAIT_MINUTES_REGEX = Regex("(\\d+)\\s*(?:minutes?|分鐘|分钟)", RegexOption.IGNORE_CASE)
+    private val WAIT_HOURS_REGEX = Regex("(\\d+)\\s*(?:hours?|小時|小时)", RegexOption.IGNORE_CASE)
+
+    fun parseWaitSeconds(message: String): Int? {
+        WAIT_SECONDS_REGEX.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        WAIT_MINUTES_REGEX.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it * 60 }
+        WAIT_HOURS_REGEX.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it * 3600 }
+        return null
+    }
 
     fun parseEnvelope(text: String, httpStatus: Int?): JSONObject {
         val json = runCatching { JSONObject(text) }.getOrNull()
@@ -29,7 +38,7 @@ object MangaResponseParser {
 
     fun toException(httpStatus: Int?, code: Int?, message: String): MangaApiException {
         if (code == 210 || message.contains("破解") || message.contains("風控")) {
-            val wait = WAIT_REGEX.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val wait = parseWaitSeconds(message)
             val risk = message.contains("破解") || message.contains("風控") ||
                 message.contains("Expected available in", ignoreCase = true)
             return MangaApiException(httpStatus, code, message, wait, risk)
