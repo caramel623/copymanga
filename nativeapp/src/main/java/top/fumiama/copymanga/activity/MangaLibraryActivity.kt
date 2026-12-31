@@ -58,13 +58,14 @@ class MangaLibraryActivity : Activity() {
         }
         styleHistorySort()
         styleShelfSort()
-        loadHistory()
+        updateHistoryVisibility()
+        if (shelfSortKey == "browsed") loadHistory()
         loadOnline(reset = true)
     }
 
     override fun onResume() {
         super.onResume()
-        loadHistory()
+        if (shelfSortKey == "browsed") loadHistory()
     }
 
     private fun normalizeShelfSort(value: String?): String = when (value) {
@@ -86,7 +87,13 @@ class MangaLibraryActivity : Activity() {
         shelfSortKey = key
         properties["mangaShelfSort"] = key
         styleShelfSort()
+        updateHistoryVisibility()
+        if (key == "browsed") loadHistory()
         loadOnline(reset = true)
+    }
+
+    private fun updateHistoryVisibility() {
+        binding.libraryHistorySection.visibility = if (shelfSortKey == "browsed") View.VISIBLE else View.GONE
     }
 
     private fun styleHistorySort() {
