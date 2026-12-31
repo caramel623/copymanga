@@ -31,7 +31,8 @@ class MangaApiClient(private val context: Context) {
         forceRefresh: Boolean = false,
         versionOverride: String? = null,
         identityOverride: MangaIdentity? = null,
-        includeSignature: Boolean = true
+        includeSignature: Boolean = true,
+        hosts: List<String> = HOSTS
     ): JSONObject {
         val query = params.toSortedMap().entries.joinToString("&") {
             "${encode(it.key)}=${encode(it.value)}"
@@ -55,7 +56,7 @@ class MangaApiClient(private val context: Context) {
             includeSignature = includeSignature
         )
         var lastError: Exception? = null
-        for (host in HOSTS) {
+        for (host in hosts) {
             val url = "https://$host$path" + if (query.isBlank()) "" else "?$query"
             try {
                 val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -75,6 +76,8 @@ class MangaApiClient(private val context: Context) {
                 } finally {
                     connection.disconnect()
                 }
+            } catch (error: MangaApiException) {
+                lastError = error
             } catch (error: Exception) {
                 lastError = error
             }

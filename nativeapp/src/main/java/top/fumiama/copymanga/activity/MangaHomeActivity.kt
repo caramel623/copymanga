@@ -28,6 +28,7 @@ class MangaHomeActivity : Activity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMangaHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
         binding.homeRetry.setOnClickListener { loadHome(force = true) }
         binding.navHome.setOnClickListener { binding.homeScroll.smoothScrollTo(0, 0) }
         binding.navSearch.setOnClickListener { startActivity(Intent(this, MangaSearchActivity::class.java)) }
@@ -137,6 +138,9 @@ class MangaHomeActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("我的")
             .setMessage("Copy漫畫 ${BuildConfig.VERSION_NAME}\n\n可從舊版 App 匯出 .cmbackup 後在此匯入。")
+            .setNeutralButton("設定") { _, _ ->
+                startActivity(Intent(this, MangaSettingsActivity::class.java))
+            }
             .setPositiveButton("匯入舊版資料") { _, _ -> openImportBackup() }
             .setNegativeButton("關閉", null)
             .show()

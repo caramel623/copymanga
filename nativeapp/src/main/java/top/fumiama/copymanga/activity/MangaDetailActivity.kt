@@ -1,14 +1,12 @@
 package top.fumiama.copymanga.activity
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.bumptech.glide.Glide
 import top.fumiama.copymanga.R
 import top.fumiama.copymanga.databinding.ActivityMangaDetailBinding
@@ -16,6 +14,7 @@ import top.fumiama.copymanga.manga.MangaApiClient
 import top.fumiama.copymanga.manga.MangaChapter
 import top.fumiama.copymanga.manga.MangaComicDetail
 import top.fumiama.copymanga.manga.MangaGroup
+import top.fumiama.copymanga.tool.MangaReadingStore
 
 class MangaDetailActivity : Activity() {
     private lateinit var binding: ActivityMangaDetailBinding
@@ -23,18 +22,27 @@ class MangaDetailActivity : Activity() {
     private val pathWord by lazy { intent.getStringExtra(EXTRA_PATH_WORD).orEmpty() }
     private var detail: MangaComicDetail? = null
     private var selectedGroup = "default"
+    private var chapters: List<MangaChapter> = emptyList()
+    private val readingStore by lazy { MangaReadingStore(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMangaDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
         binding.detailBack.setOnClickListener { finish() }
         binding.detailRetry.setOnClickListener { loadDetail() }
+        binding.detailContinue.setOnClickListener { openContinue() }
         if (pathWord.isBlank()) {
             showError("缺少漫畫代號")
             return
         }
         loadDetail()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateContinueButton()
     }
 
     private fun loadDetail() {
@@ -128,27 +136,23 @@ class MangaDetailActivity : Activity() {
         }.start()
     }
 
-    private fun renderChapters(chapters: List<MangaChapter>) {
+    private fun renderChapters(items: List<MangaChapter>) {
+        chapters = items
+        updateContinueButton()
         binding.detailChapters.removeAllViews()
-        binding.detailChapterStatus.visibility = if (chapters.isEmpty()) View.VISIBLE else View.GONE
-        if (chapters.isEmpty()) {
+        binding.detailChapterStatus.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        if (items.isEmpty()) {
             binding.detailChapterStatus.text = "此分組沒有章節"
             return
         }
-        chapters.forEach { chapter ->
+        items.forEach { chapter ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 minimumHeight = dp(48)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(8), 0, dp(8))
                 isClickable = true
-                setOnClickListener {
-                    AlertDialog.Builder(this@MangaDetailActivity)
-                        .setTitle(chapter.name)
-                        .setMessage("原生閱讀器將於下一階段提供。")
-                        .setPositiveButton("好", null)
-                        .show()
-                }
+                setOnClickListener { openReader(chapter.uuid, 0) }
             }
             row.addView(TextView(this).apply {
                 text = chapter.name
@@ -169,6 +173,38 @@ class MangaDetailActivity : Activity() {
                 setBackgroundColor(getColor(R.color.border))
             })
         }
+    }
+
+    private fun updateContinueButton() {
+        if (!::binding.isInitialized) return
+        val reading = readingStore.find(pathWord)
+        binding.detailContinue.text = when {
+            reading != null -> "續看 ${reading.chapterName}"
+            chapters.isNotEmpty() -> "開始閱讀"
+            else -> "開始閱讀"
+        }
+    }
+
+    private fun openContinue() {
+        val reading = readingStore.find(pathWord)
+        if (reading != null) {
+            openReader(reading.chapterUuid, reading.page)
+        } else {
+            val first = chapters.firstOrNull() ?: return
+            openReader(first.uuid, 0)
+        }
+    }
+
+    private fun openReader(chapterUuid: String, startPage: Int) {
+        val comic = detail?.comic ?: return
+        startActivity(
+            Intent(this, MangaReaderActivity::class.java)
+                .putExtra(MangaReaderActivity.EXTRA_PATH_WORD, pathWord)
+                .putExtra(MangaReaderActivity.EXTRA_CHAPTER_UUID, chapterUuid)
+                .putExtra(MangaReaderActivity.EXTRA_COMIC_NAME, comic.name)
+                .putExtra(MangaReaderActivity.EXTRA_COVER, comic.cover)
+                .putExtra(MangaReaderActivity.EXTRA_START_PAGE, startPage)
+        )
     }
 
     private fun showError(message: String) {

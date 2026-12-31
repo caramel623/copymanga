@@ -25,5 +25,8 @@
         </activity>
         <activity android:name=".activity.MangaSearchActivity" />
         <activity android:name=".activity.MangaDetailActivity" />
+        <activity android:name=".activity.MangaReaderActivity" />
+        <activity android:name=".activity.MangaSettingsActivity" />
+        <activity android:name=".activity.MangaApiTestActivity" />
     </application>
 </manifest>

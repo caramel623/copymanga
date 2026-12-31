@@ -25,6 +25,7 @@ class MangaSearchActivity : Activity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMangaSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
         binding.searchBack.setOnClickListener { finish() }
         binding.searchButton.setOnClickListener { search() }
         binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
