@@ -1,0 +1,114 @@
+package top.fumiama.copymanga.manga
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class MangaComic(
+    val uuid: String,
+    val name: String,
+    val pathWord: String,
+    val cover: String,
+    val popular: Int,
+    val author: String,
+    val status: String,
+    val themes: List<String>,
+    val brief: String,
+    val lastChapterName: String
+)
+
+data class MangaGroup(val name: String, val pathWord: String, val count: Int)
+
+data class MangaComicDetail(val comic: MangaComic, val groups: List<MangaGroup>)
+
+data class MangaChapter(
+    val uuid: String,
+    val name: String,
+    val index: Int,
+    val ordered: Int,
+    val datetimeCreated: String,
+    val prev: String?,
+    val next: String?
+)
+
+data class MangaChapterDetail(val chapter: MangaChapter, val contents: List<String>)
+
+object MangaModels {
+    fun parseComic(obj: JSONObject): MangaComic = MangaComic(
+        uuid = obj.optString("uuid"),
+        name = obj.optString("name"),
+        pathWord = obj.optString("path_word"),
+        cover = obj.optString("cover"),
+        popular = obj.optInt("popular"),
+        author = obj.optJSONArray("author")?.let { array ->
+            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name") }
+                .filter { it.isNotBlank() }.joinToString("、")
+        }.orEmpty(),
+        status = obj.optJSONObject("status")?.optString("display")
+            ?: obj.optString("status"),
+        themes = obj.optJSONArray("theme")?.let { array ->
+            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name") }
+                .filter { it.isNotBlank() }
+        }.orEmpty(),
+        brief = obj.optString("brief"),
+        lastChapterName = obj.optJSONObject("last_chapter")?.optString("name").orEmpty()
+    )
+
+    fun parseComicDetail(results: JSONObject): MangaComicDetail {
+        val comicObj = results.optJSONObject("comic") ?: JSONObject()
+        val groupsObj = results.optJSONObject("groups")
+        val groups = mutableListOf<MangaGroup>()
+        if (groupsObj != null) {
+            groupsObj.keys().forEach { key ->
+                val group = groupsObj.optJSONObject(key) ?: return@forEach
+                val pathWord = group.optString("path_word").ifBlank { key }
+                groups += MangaGroup(
+                    name = group.optString("name").ifBlank { pathWord },
+                    pathWord = pathWord,
+                    count = group.optInt("count")
+                )
+            }
+        }
+        return MangaComicDetail(parseComic(comicObj), groups)
+    }
+
+    fun parseChapters(results: JSONObject): List<MangaChapter> {
+        val list = results.optJSONArray("list") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            list.optJSONObject(i)?.let(::parseChapter)
+        }
+    }
+
+    fun parseChapter(obj: JSONObject): MangaChapter = MangaChapter(
+        uuid = obj.optString("uuid"),
+        name = obj.optString("name"),
+        index = obj.optInt("index"),
+        ordered = obj.optInt("ordered"),
+        datetimeCreated = obj.optString("datetime_created"),
+        prev = obj.optString("prev").takeIf { it.isNotBlank() && it != "null" },
+        next = obj.optString("next").takeIf { it.isNotBlank() && it != "null" }
+    )
+
+    fun parseChapterDetail(results: JSONObject): MangaChapterDetail {
+        val chapterObj = results.optJSONObject("chapter") ?: JSONObject()
+        val contentsArray = chapterObj.optJSONArray("contents") ?: JSONArray()
+        val urls = (0 until contentsArray.length()).mapNotNull { i ->
+            val item = contentsArray.optJSONObject(i) ?: return@mapNotNull null
+            item.optString("url").takeIf { it.isNotBlank() }
+        }
+        val words = chapterObj.optJSONArray("words")
+        val ordered = if (words != null && words.length() == urls.size) {
+            val result = arrayOfNulls<String>(urls.size)
+            var valid = true
+            for (i in 0 until words.length()) {
+                val pos = words.optInt(i, -1)
+                if (pos !in urls.indices || result[pos] != null) {
+                    valid = false
+                    break
+                }
+                result[pos] = urls[i]
+            }
+            if (valid) result.filterNotNull() else urls
+        } else urls
+        return MangaChapterDetail(parseChapter(chapterObj), ordered)
+    }
+}

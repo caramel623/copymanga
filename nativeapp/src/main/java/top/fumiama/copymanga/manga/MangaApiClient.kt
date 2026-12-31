@@ -1,0 +1,143 @@
+package top.fumiama.copymanga.manga
+
+import android.content.Context
+import org.json.JSONObject
+import top.fumiama.copymanga.tool.MangaSessionStore
+import top.fumiama.copymanga.tool.PropertiesTools
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+class MangaApiClient(private val context: Context) {
+    private val appContext = context.applicationContext
+    private val identityStore = MangaIdentityStore(appContext)
+    private val sessionStore = MangaSessionStore(appContext)
+    private val cache = MangaCache(File(appContext.filesDir, "manga-api-cache"))
+
+    private fun settings() = PropertiesTools(File(appContext.filesDir, "settings.properties"))
+
+    fun networkMode(): MangaNetworkMode =
+        if (settings()["mangaNetworkMode"] == "traditional") MangaNetworkMode.TRADITIONAL
+        else MangaNetworkMode.SPOOF
+
+    fun spoofVersion(): String =
+        settings()["mangaSpoofVersion"].takeIf { it != "null" && it.isNotBlank() } ?: "3.1.2"
+
+    fun getResults(
+        path: String,
+        params: Map<String, String> = emptyMap(),
+        cacheTtlMs: Long = 0,
+        forceRefresh: Boolean = false,
+        versionOverride: String? = null,
+        identityOverride: MangaIdentity? = null,
+        includeSignature: Boolean = true
+    ): JSONObject {
+        val query = params.toSortedMap().entries.joinToString("&") {
+            "${encode(it.key)}=${encode(it.value)}"
+        }
+        val version = versionOverride ?: spoofVersion()
+        val mode = networkMode()
+        val cacheKey = "$mode|$version|$path?$query"
+        if (cacheTtlMs > 0 && !forceRefresh) {
+            cache.get(cacheKey, cacheTtlMs)?.let { body ->
+                runCatching { return MangaResponseParser.parseEnvelope(body, 200).optJSONObject("results") ?: JSONObject() }
+            }
+        }
+        val identity = identityOverride ?: when (mode) {
+            MangaNetworkMode.SPOOF -> identityStore.spoofIdentity()
+            MangaNetworkMode.TRADITIONAL -> identityStore.traditionalIdentity()
+        }
+        val headers = MangaHeaders.buildHeaders(
+            version = version,
+            identity = identity,
+            token = sessionStore.loadToken(),
+            includeSignature = includeSignature
+        )
+        var lastError: Exception? = null
+        for (host in HOSTS) {
+            val url = "https://$host$path" + if (query.isBlank()) "" else "?$query"
+            try {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                }
+                try {
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val envelope = MangaResponseParser.parseEnvelope(text, status)
+                    val results = envelope.optJSONObject("results") ?: JSONObject()
+                    if (cacheTtlMs > 0) cache.put(cacheKey, envelope.toString())
+                    return results
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        throw lastError ?: MangaApiException(null, null, "無法連線漫畫 API")
+    }
+
+    fun comic(pathWord: String, forceRefresh: Boolean = false): MangaComicDetail {
+        val results = getResults(
+            "/api/v3/comic2/${encode(pathWord)}",
+            params = mapOf("in_mainland" to "true", "request_id" to "", "platform" to "3"),
+            cacheTtlMs = 30 * 60 * 1000L,
+            forceRefresh = forceRefresh
+        )
+        return MangaModels.parseComicDetail(results)
+    }
+
+    fun chapterList(pathWord: String, group: String = "default", offset: Int = 0, limit: Int = 100): JSONObject =
+        getResults(
+            "/api/v3/comic/${encode(pathWord)}/group/${encode(group)}/chapters",
+            params = mapOf(
+                "limit" to limit.toString(),
+                "offset" to offset.toString(),
+                "in_mainland" to "true",
+                "request_id" to "",
+                "platform" to "3"
+            ),
+            cacheTtlMs = 60 * 60 * 1000L
+        )
+
+    fun chapter(pathWord: String, uuid: String, forceRefresh: Boolean = false): MangaChapterDetail {
+        val params = mapOf("in_mainland" to "true", "request_id" to "", "platform" to "3")
+        val results = try {
+            getResults(
+                "/api/v3/comic/${encode(pathWord)}/chapter/${encode(uuid)}",
+                params = params,
+                cacheTtlMs = 2 * 60 * 60 * 1000L,
+                forceRefresh = forceRefresh
+            )
+        } catch (first: Exception) {
+            getResults(
+                "/api/v3/comic/${encode(pathWord)}/chapter2/${encode(uuid)}",
+                params = params,
+                cacheTtlMs = 2 * 60 * 60 * 1000L,
+                forceRefresh = forceRefresh
+            )
+        }
+        return MangaModels.parseChapterDetail(results)
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    companion object {
+        val HOSTS = listOf(
+            "api.copy202602.com",
+            "api.manga2026.online",
+            "api.copy2000.online",
+            "mapi.hotmangasg.com",
+            "mapi.hotmangasd.com",
+            "mapi.hotmangasf.com",
+            "mapi.elfgjfghkk.club",
+            "mapi.fgjfghkkcenter.club",
+            "mapi.fgjfghkk.club"
+        )
+    }
+}

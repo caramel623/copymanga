@@ -1,0 +1,85 @@
+package top.fumiama.copymanga.manga
+
+import org.json.JSONObject
+import java.security.MessageDigest
+
+class MangaApiException(
+    val httpStatus: Int?,
+    val code: Int?,
+    override val message: String,
+    val waitSeconds: Int? = null,
+    val riskControlled: Boolean = false
+) : Exception(message)
+
+object MangaResponseParser {
+    private val WAIT_REGEX = Regex("(\\d+)\\s*seconds?", RegexOption.IGNORE_CASE)
+
+    fun parseEnvelope(text: String, httpStatus: Int?): JSONObject {
+        val json = runCatching { JSONObject(text) }.getOrNull()
+            ?: throw MangaApiException(httpStatus, null, "伺服器回應格式錯誤")
+        val code = if (json.has("code")) json.optInt("code", -1) else null
+        if (httpStatus != null && httpStatus !in 200..299) {
+            throw toException(httpStatus, code, messageOf(json))
+        }
+        if (code != null && code != 200) {
+            throw toException(httpStatus, code, messageOf(json))
+        }
+        return json
+    }
+
+    fun toException(httpStatus: Int?, code: Int?, message: String): MangaApiException {
+        if (code == 210 || message.contains("破解") || message.contains("風控")) {
+            val wait = WAIT_REGEX.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val risk = message.contains("破解") || message.contains("風控") ||
+                message.contains("Expected available in", ignoreCase = true)
+            return MangaApiException(httpStatus, code, message, wait, risk)
+        }
+        return MangaApiException(httpStatus, code, message.ifBlank { "API 請求失敗" })
+    }
+
+    private fun messageOf(json: JSONObject): String {
+        val message = json.optString("message").trim()
+        if (message.isNotBlank()) return message
+        return json.optJSONObject("results")?.optString("detail")?.trim().orEmpty()
+    }
+}
+
+class MangaCache(
+    private val root: java.io.File,
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    fun get(key: String, ttlMs: Long): String? {
+        val file = fileFor(key)
+        if (!file.isFile) return null
+        return runCatching {
+            val json = JSONObject(file.readText(Charsets.UTF_8))
+            if (now() - json.getLong("savedAt") > ttlMs) {
+                file.delete()
+                null
+            } else json.getString("body")
+        }.getOrNull()
+    }
+
+    fun put(key: String, body: String) {
+        runCatching {
+            root.mkdirs()
+            val file = fileFor(key)
+            val tmp = java.io.File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(JSONObject().put("savedAt", now()).put("body", body).toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
+    }
+
+    fun clear() {
+        root.deleteRecursively()
+    }
+
+    private fun fileFor(key: String): java.io.File {
+        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return java.io.File(root, "$hash.json")
+    }
+}

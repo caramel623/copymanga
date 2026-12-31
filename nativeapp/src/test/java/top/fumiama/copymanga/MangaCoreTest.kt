@@ -1,0 +1,105 @@
+package top.fumiama.copymanga
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import top.fumiama.copymanga.manga.MangaApiException
+import top.fumiama.copymanga.manga.MangaCache
+import top.fumiama.copymanga.manga.MangaModels
+import top.fumiama.copymanga.manga.MangaResponseParser
+import java.io.File
+
+class MangaCoreTest {
+    @Test
+    fun parseSuccessfulEnvelope() {
+        val json = MangaResponseParser.parseEnvelope("""{"code":200,"results":{"comic":{"name":"測試"}}}""", 200)
+        assertEquals("測試", json.getJSONObject("results").getJSONObject("comic").getString("name"))
+    }
+
+    @Test
+    fun parseRiskControl210ExtractsWaitAndFlag() {
+        try {
+            MangaResponseParser.parseEnvelope(
+                """{"code":210,"message":"請到官網更新最新APP，您或您身邊的人曾經下載過破解版本的拷貝漫畫，請下載安裝正版之後等待1小時，限制會自動解除。"}""",
+                200
+            )
+            fail("expected 210 exception")
+        } catch (error: MangaApiException) {
+            assertEquals(210, error.code)
+            assertTrue(error.riskControlled)
+        }
+    }
+
+    @Test
+    fun parseRateLimitMessageExtractsWaitSeconds() {
+        try {
+            MangaResponseParser.parseEnvelope("""{"code":210,"message":"Expected available in 42 seconds"}""", 210)
+            fail("expected exception")
+        } catch (error: MangaApiException) {
+            assertEquals(42, error.waitSeconds)
+            assertTrue(error.riskControlled)
+        }
+    }
+
+    @Test
+    fun parseRemovedComicMessageIsNotRiskControl() {
+        try {
+            MangaResponseParser.parseEnvelope("""{"code":210,"message":"該作品已下架或已合併"}""", 200)
+            fail("expected exception")
+        } catch (error: MangaApiException) {
+            assertEquals("該作品已下架或已合併", error.message)
+            assertFalse(error.riskControlled)
+        }
+    }
+
+    @Test
+    fun chapterDetailOrdersImagesByWords() {
+        val results = JSONObject()
+            .put("chapter", JSONObject()
+                .put("uuid", "u1")
+                .put("name", "第1話")
+                .put("contents", org.json.JSONArray()
+                    .put(JSONObject().put("url", "https://img/2.jpg"))
+                    .put(JSONObject().put("url", "https://img/1.jpg")))
+                .put("words", org.json.JSONArray().put(1).put(0)))
+        val detail = MangaModels.parseChapterDetail(results)
+        assertEquals(listOf("https://img/1.jpg", "https://img/2.jpg"), detail.contents)
+        assertEquals("第1話", detail.chapter.name)
+    }
+
+    @Test
+    fun cacheRespectsTtlAndExpires() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "manga-cache-test-${System.nanoTime()}")
+        var now = 1000L
+        val cache = MangaCache(dir) { now }
+        cache.put("key", """{"code":200}""")
+        assertEquals("""{"code":200}""", cache.get("key", 100))
+        now = 1200L
+        assertEquals(null, cache.get("key", 100))
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun mergeBookmarksDeduplicatesAndMergesSlugs() {
+        val existing = JSONObject().put("a", org.json.JSONArray().put(JSONObject().put("name", "x").put("y", 1)))
+        val imported = JSONObject()
+            .put("a", org.json.JSONArray().put(JSONObject().put("name", "x").put("y", 1)).put(JSONObject().put("name", "y").put("y", 2)))
+            .put("b", org.json.JSONArray().put(JSONObject().put("name", "z")))
+        val merged = top.fumiama.copymanga.backup.BackupMerger.mergeBookmarks(existing, imported)
+        assertEquals(2, merged.length())
+        assertEquals(2, merged.getJSONArray("a").length())
+        assertEquals(1, merged.getJSONArray("b").length())
+    }
+
+    @Test
+    fun mergeByKeyKeepsNewerReadingRecord() {
+        val existing = org.json.JSONArray().put(JSONObject().put("slug", "a").put("updatedAt", 100).put("scrollY", 1))
+        val imported = org.json.JSONArray().put(JSONObject().put("slug", "a").put("updatedAt", 200).put("scrollY", 2))
+        val merged = top.fumiama.copymanga.backup.BackupMerger.mergeByKey(existing, imported, "slug", "updatedAt")
+        assertEquals(1, merged.length())
+        assertEquals(2, merged.getJSONObject(0).getInt("scrollY"))
+    }
+}
