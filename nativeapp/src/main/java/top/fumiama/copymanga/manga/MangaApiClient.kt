@@ -464,26 +464,25 @@ class MangaApiClient(private val context: Context) {
         return MangaModels.parseNovelBooks(results)
     }
 
-    fun bookshelf(limit: Int = 50, offset: Int = 0): List<MangaComic> {
+    fun bookshelf(
+        ordering: String = MangaSorting.SHELF_UPDATED,
+        limit: Int = 30,
+        offset: Int = 0
+    ): Pair<List<MangaComic>, Int> {
         val results = getResults(
             "/api/v3/member/collect/comics",
             params = mapOf(
                 "free_type" to "1",
                 "limit" to limit.toString(),
                 "offset" to offset.toString(),
-                "ordering" to "-datetime_modifier",
+                "ordering" to ordering,
                 "_update" to "true",
                 "platform" to "3"
             ),
             cacheTtlMs = 60 * 1000L,
             forceRefresh = true
         )
-        val list = results.optJSONArray("list") ?: return emptyList()
-        return (0 until list.length()).mapNotNull { i ->
-            val item = list.optJSONObject(i) ?: return@mapNotNull null
-            val comic = item.optJSONObject("comic") ?: return@mapNotNull null
-            MangaModels.parseComic(comic)
-        }
+        return MangaModels.parseBookshelfPage(results)
     }
 
     fun isLoggedIn(): Boolean = !sessionStore.loadToken().isNullOrBlank()

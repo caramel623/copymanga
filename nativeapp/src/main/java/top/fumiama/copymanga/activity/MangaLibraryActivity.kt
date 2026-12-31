@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
-import android.view.Gravity
+import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,6 +13,7 @@ import top.fumiama.copymanga.R
 import top.fumiama.copymanga.databinding.ActivityMangaLibraryBinding
 import top.fumiama.copymanga.manga.MangaApiClient
 import top.fumiama.copymanga.manga.MangaComic
+import top.fumiama.copymanga.manga.MangaSorting
 import top.fumiama.copymanga.tool.InsetsTools
 import top.fumiama.copymanga.tool.MangaReadingRecord
 import top.fumiama.copymanga.tool.MangaReadingStore
@@ -24,9 +25,14 @@ class MangaLibraryActivity : Activity() {
     private val api by lazy { MangaApiClient(this) }
     private val readingStore by lazy { MangaReadingStore(this) }
     private lateinit var properties: PropertiesTools
-    private var onlineLoaded = false
+    private var historySortUpdated = false
+    private var shelfSortKey = "updated"
     private var onlineComics: List<MangaComic> = emptyList()
-    private var sortByUpdated = false
+    private var onlineTotal = 0
+    private var onlineHasMore = false
+    private var onlineLoaded = false
+    private var onlineLoading = false
+    private var onlineRequestSeq = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,13 +40,26 @@ class MangaLibraryActivity : Activity() {
         setContentView(binding.root)
         InsetsTools.applySystemBars(binding.root)
         properties = PropertiesTools(File("$filesDir/settings.properties"))
-        sortByUpdated = properties["mangaShelfSort"] == "updated"
+        historySortUpdated = properties["mangaHistorySort"] == "updated"
+        shelfSortKey = normalizeShelfSort(properties["mangaShelfSort"])
         binding.libraryBack.setOnClickListener { finish() }
-        binding.librarySortRead.setOnClickListener { setSort(false) }
-        binding.librarySortUpdated.setOnClickListener { setSort(true) }
-        styleSort()
+        binding.libraryHistorySortRead.setOnClickListener { setHistorySort(false) }
+        binding.libraryHistorySortUpdated.setOnClickListener { setHistorySort(true) }
+        binding.librarySortUpdated.setOnClickListener { setShelfSort("updated") }
+        binding.librarySortCollected.setOnClickListener { setShelfSort("collected") }
+        binding.librarySortBrowsed.setOnClickListener { setShelfSort("browsed") }
+        binding.libraryLoadMore.setOnClickListener { loadOnline(reset = false) }
+        binding.libraryScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val child = binding.libraryScroll.getChildAt(0) ?: return@setOnScrollChangeListener
+            if (scrollY + binding.libraryScroll.height >= child.height - dp(240) &&
+                onlineHasMore && !onlineLoading) {
+                loadOnline(reset = false)
+            }
+        }
+        styleHistorySort()
+        styleShelfSort()
         loadHistory()
-        loadOnline(force = false)
+        loadOnline(reset = true)
     }
 
     override fun onResume() {
@@ -48,29 +67,46 @@ class MangaLibraryActivity : Activity() {
         loadHistory()
     }
 
-    private fun setSort(updated: Boolean) {
-        if (sortByUpdated == updated) return
-        sortByUpdated = updated
-        properties["mangaShelfSort"] = if (updated) "updated" else "read"
-        styleSort()
-        loadHistory()
-        renderOnline()
+    private fun normalizeShelfSort(value: String?): String = when (value) {
+        "collected" -> "collected"
+        "browsed", "read" -> "browsed"
+        else -> "updated"
     }
 
-    private fun styleSort() {
-        fun style(view: TextView, selected: Boolean) {
-            view.setBackgroundResource(if (selected) R.drawable.bg_accent else R.drawable.bg_surface)
-            view.setTextColor(getColor(if (selected) android.R.color.white else R.color.text))
-        }
-        style(binding.librarySortRead, !sortByUpdated)
-        style(binding.librarySortUpdated, sortByUpdated)
+    private fun setHistorySort(updated: Boolean) {
+        if (historySortUpdated == updated) return
+        historySortUpdated = updated
+        properties["mangaHistorySort"] = if (updated) "updated" else "read"
+        styleHistorySort()
+        loadHistory()
+    }
+
+    private fun setShelfSort(key: String) {
+        if (shelfSortKey == key) return
+        shelfSortKey = key
+        properties["mangaShelfSort"] = key
+        styleShelfSort()
+        loadOnline(reset = true)
+    }
+
+    private fun styleHistorySort() {
+        styleSortButton(binding.libraryHistorySortRead, !historySortUpdated)
+        styleSortButton(binding.libraryHistorySortUpdated, historySortUpdated)
+    }
+
+    private fun styleShelfSort() {
+        styleSortButton(binding.librarySortUpdated, shelfSortKey == "updated")
+        styleSortButton(binding.librarySortCollected, shelfSortKey == "collected")
+        styleSortButton(binding.librarySortBrowsed, shelfSortKey == "browsed")
+    }
+
+    private fun styleSortButton(view: TextView, selected: Boolean) {
+        view.setBackgroundResource(if (selected) R.drawable.bg_accent else R.drawable.bg_surface)
+        view.setTextColor(getColor(if (selected) android.R.color.white else R.color.text))
     }
 
     private fun loadHistory() {
-        val records = readingStore.list().let { list ->
-            if (sortByUpdated) list.sortedWith(compareByDescending<MangaReadingRecord> { it.comicUpdatedAt }.thenByDescending { it.updatedAt })
-            else list.sortedByDescending { it.updatedAt }
-        }
+        val records = MangaSorting.sortHistory(readingStore.list(), historySortUpdated)
         binding.libraryHistory.removeAllViews()
         binding.libraryHistoryStatus.text = if (records.isEmpty()) "尚無閱讀紀錄" else "共 ${records.size} 本"
         if (records.isNotEmpty()) binding.libraryHistory.addView(buildGrid(records) { record -> historyCard(record) })
@@ -95,28 +131,57 @@ class MangaLibraryActivity : Activity() {
         addView(subView("${record.chapterName}・${record.page + 1}/${record.totalPages.coerceAtLeast(1)} 頁"))
     }
 
-    private fun loadOnline(force: Boolean) {
+    private fun loadOnline(reset: Boolean) {
         if (!api.isLoggedIn()) {
+            onlineRequestSeq++
+            onlineLoading = false
             onlineLoaded = false
             onlineComics = emptyList()
+            onlineTotal = 0
+            onlineHasMore = false
             renderOnline()
             return
         }
-        if (onlineLoaded && !force) {
-            renderOnline()
-            return
+        if (onlineLoading && !reset) return
+        onlineRequestSeq++
+        val requestedSeq = onlineRequestSeq
+        onlineLoading = true
+        if (reset) {
+            onlineLoaded = false
+            onlineComics = emptyList()
+            onlineTotal = 0
+            onlineHasMore = false
+            binding.libraryOnline.removeAllViews()
+            binding.libraryLoadMore.visibility = View.GONE
+            binding.libraryOnlineStatus.text = "載入線上書架中…"
+        } else {
+            binding.libraryLoadMore.isEnabled = false
+            binding.libraryLoadMore.text = "載入中…"
         }
-        binding.libraryOnlineStatus.text = "載入線上書架中…"
+        val offset = if (reset) 0 else onlineComics.size
+        val ordering = MangaSorting.shelfOrdering(shelfSortKey)
         Thread {
-            val result = runCatching { api.bookshelf() }
+            val result = runCatching { api.bookshelf(ordering = ordering, limit = PAGE_SIZE, offset = offset) }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                result.onSuccess {
+                if (isFinishing || isDestroyed || requestedSeq != onlineRequestSeq) return@runOnUiThread
+                onlineLoading = false
+                binding.libraryLoadMore.isEnabled = true
+                result.onSuccess { (comics, total) ->
+                    onlineComics = if (reset) comics else (onlineComics + comics).distinctBy { it.pathWord }
+                    onlineTotal = total
+                    onlineHasMore = if (total > 0) onlineComics.size < total else comics.size >= PAGE_SIZE
                     onlineLoaded = true
-                    onlineComics = it
                     renderOnline()
                 }.onFailure {
-                    binding.libraryOnlineStatus.text = "線上書架載入失敗：${it.message ?: "未知錯誤"}"
+                    if (reset) {
+                        onlineLoaded = false
+                        binding.libraryOnlineStatus.text = "線上書架載入失敗：${it.message ?: "未知錯誤"}"
+                        binding.libraryLoadMore.visibility = View.GONE
+                    } else {
+                        renderOnline()
+                        binding.libraryOnlineStatus.text =
+                            "載入更多失敗：${it.message ?: "未知錯誤"}（已載入 ${onlineComics.size} 本）"
+                    }
                 }
             }
         }.start()
@@ -126,19 +191,22 @@ class MangaLibraryActivity : Activity() {
         binding.libraryOnline.removeAllViews()
         if (!api.isLoggedIn()) {
             binding.libraryOnlineStatus.text = "登入後顯示線上收藏"
+            binding.libraryLoadMore.visibility = View.GONE
             return
         }
         if (onlineComics.isEmpty()) {
             if (onlineLoaded) binding.libraryOnlineStatus.text = "線上書架是空的"
+            binding.libraryLoadMore.visibility = View.GONE
             return
         }
-        val comics = if (sortByUpdated) {
-            onlineComics.sortedByDescending { it.datetimeUpdated }
+        binding.libraryOnlineStatus.text = if (onlineTotal > 0) {
+            "已載入 ${onlineComics.size} / 共 $onlineTotal 本"
         } else {
-            onlineComics.sortedByDescending { readingStore.find(it.pathWord)?.updatedAt ?: 0L }
+            "已載入 ${onlineComics.size} 本"
         }
-        binding.libraryOnlineStatus.text = "共 ${comics.size} 本"
-        binding.libraryOnline.addView(buildGrid(comics) { comic -> onlineCard(comic) })
+        binding.libraryOnline.addView(buildGrid(onlineComics) { comic -> onlineCard(comic) })
+        binding.libraryLoadMore.text = "載入更多"
+        binding.libraryLoadMore.visibility = if (onlineHasMore) View.VISIBLE else View.GONE
     }
 
     private fun onlineCard(comic: MangaComic): LinearLayout = LinearLayout(this).apply {
@@ -209,4 +277,8 @@ class MangaLibraryActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    companion object {
+        private const val PAGE_SIZE = 30
+    }
 }
