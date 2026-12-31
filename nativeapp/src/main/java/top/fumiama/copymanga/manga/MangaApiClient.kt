@@ -92,6 +92,31 @@ class MangaApiClient(private val context: Context) {
         return MangaModels.parseComicDetail(results)
     }
 
+    fun home(forceRefresh: Boolean = false): MangaHome {
+        val results = getResults(
+            "/api/v3/h5/homeIndex2",
+            params = mapOf("platform" to "3"),
+            cacheTtlMs = 10 * 60 * 1000L,
+            forceRefresh = forceRefresh
+        )
+        return MangaModels.parseHome(results)
+    }
+
+    fun search(query: String, offset: Int = 0, limit: Int = 30): List<MangaComic> {
+        val results = getResults(
+            "/api/v3/search/comic",
+            params = mapOf(
+                "limit" to limit.toString(),
+                "offset" to offset.toString(),
+                "q" to query,
+                "q_type" to "",
+                "platform" to "3"
+            ),
+            cacheTtlMs = 10 * 60 * 1000L
+        )
+        return MangaModels.parseSearchComics(results)
+    }
+
     fun chapterList(pathWord: String, group: String = "default", offset: Int = 0, limit: Int = 100): JSONObject =
         getResults(
             "/api/v3/comic/${encode(pathWord)}/group/${encode(group)}/chapters",
@@ -104,6 +129,20 @@ class MangaApiClient(private val context: Context) {
             ),
             cacheTtlMs = 60 * 60 * 1000L
         )
+
+    fun chapterListAll(pathWord: String, group: String = "default"): List<MangaChapter> {
+        val result = mutableListOf<MangaChapter>()
+        var offset = 0
+        while (true) {
+            val page = chapterList(pathWord, group, offset, 100)
+            val list = MangaModels.parseChapters(page)
+            result += list
+            val total = MangaModels.parseChapterTotal(page)
+            offset += list.size
+            if (list.isEmpty() || result.size >= total) break
+        }
+        return result
+    }
 
     fun chapter(pathWord: String, uuid: String, forceRefresh: Boolean = false): MangaChapterDetail {
         val params = mapOf("in_mainland" to "true", "request_id" to "", "platform" to "3")

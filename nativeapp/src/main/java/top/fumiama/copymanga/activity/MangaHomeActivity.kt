@@ -1,30 +1,155 @@
 package top.fumiama.copymanga.activity
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import com.bumptech.glide.Glide
+import top.fumiama.copymanga.BuildConfig
+import top.fumiama.copymanga.R
 import top.fumiama.copymanga.backup.LegacyBackupImporter
 import top.fumiama.copymanga.databinding.ActivityMangaHomeBinding
+import top.fumiama.copymanga.manga.MangaApiClient
+import top.fumiama.copymanga.manga.MangaComic
+import top.fumiama.copymanga.manga.MangaHomeSection
 
 class MangaHomeActivity : Activity() {
     private lateinit var binding: ActivityMangaHomeBinding
+    private val api by lazy { MangaApiClient(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMangaHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.status.text = "原生漫畫介面建置中"
-        binding.importBackup.setOnClickListener {
-            startActivityForResult(
-                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                },
-                IMPORT_BACKUP_REQUEST
-            )
+        binding.homeRetry.setOnClickListener { loadHome(force = true) }
+        binding.navHome.setOnClickListener { binding.homeScroll.smoothScrollTo(0, 0) }
+        binding.navSearch.setOnClickListener { startActivity(Intent(this, MangaSearchActivity::class.java)) }
+        binding.navShelf.setOnClickListener {
+            Toast.makeText(this, "書架與閱讀歷史將於下一階段提供", Toast.LENGTH_SHORT).show()
         }
+        binding.navMe.setOnClickListener { showMe() }
+        loadHome(force = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.navHome.setTextColor(getColor(R.color.accent))
+        binding.navSearch.setTextColor(getColor(R.color.muted))
+        binding.navShelf.setTextColor(getColor(R.color.muted))
+        binding.navMe.setTextColor(getColor(R.color.muted))
+    }
+
+    private fun loadHome(force: Boolean) {
+        binding.homeStatusBox.visibility = View.VISIBLE
+        binding.homeProgress.visibility = View.VISIBLE
+        binding.homeRetry.visibility = View.GONE
+        binding.homeStatus.text = "載入中…"
+        binding.homeScroll.visibility = View.INVISIBLE
+        binding.homeContent.removeAllViews()
+        Thread {
+            val result = runCatching { api.home(force) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { home ->
+                    binding.homeProgress.visibility = View.GONE
+                    binding.homeStatusBox.visibility = View.GONE
+                    binding.homeScroll.visibility = View.VISIBLE
+                    home.sections.forEach { binding.homeContent.addView(buildSection(it)) }
+                    if (home.sections.isEmpty()) showHomeError("目前沒有可顯示的漫畫")
+                }.onFailure { showHomeError(it.message ?: "載入失敗") }
+            }
+        }.start()
+    }
+
+    private fun showHomeError(message: String) {
+        binding.homeProgress.visibility = View.GONE
+        binding.homeStatusBox.visibility = View.VISIBLE
+        binding.homeStatus.text = message
+        binding.homeRetry.visibility = View.VISIBLE
+        binding.homeScroll.visibility = View.INVISIBLE
+    }
+
+    private fun buildSection(section: MangaHomeSection): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(20), 0, 0)
+        }
+        container.addView(TextView(this).apply {
+            text = section.title
+            textSize = 18f
+            setTextColor(getColor(R.color.text))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(16), 0, dp(16), dp(8))
+        })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), 0, dp(4), 0)
+        }
+        section.comics.forEach { comic -> row.addView(buildCard(comic)) }
+        container.addView(row)
+        return container
+    }
+
+    private fun buildCard(comic: MangaComic): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(dp(112), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(12)
+            }
+            isClickable = true
+            setOnClickListener {
+                startActivity(Intent(this@MangaHomeActivity, MangaDetailActivity::class.java)
+                    .putExtra(MangaDetailActivity.EXTRA_PATH_WORD, comic.pathWord))
+            }
+        }
+        val cover = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(150))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundResource(R.drawable.bg_cover)
+            clipToOutline = true
+            contentDescription = "〈${comic.name}〉封面"
+        }
+        if (comic.cover.isNotBlank()) {
+            Glide.with(this).load(comic.cover).into(cover)
+        }
+        card.addView(cover)
+        card.addView(TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            text = comic.name
+            textSize = 13f
+            setTextColor(getColor(R.color.text))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        return card
+    }
+
+    private fun showMe() {
+        AlertDialog.Builder(this)
+            .setTitle("我的")
+            .setMessage("Copy漫畫 ${BuildConfig.VERSION_NAME}\n\n可從舊版 App 匯出 .cmbackup 後在此匯入。")
+            .setPositiveButton("匯入舊版資料") { _, _ -> openImportBackup() }
+            .setNegativeButton("關閉", null)
+            .show()
+    }
+
+    private fun openImportBackup() {
+        startActivityForResult(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            },
+            IMPORT_BACKUP_REQUEST
+        )
     }
 
     @Deprecated("Deprecated in Java")
@@ -36,7 +161,6 @@ class MangaHomeActivity : Activity() {
     }
 
     private fun importBackup(uri: Uri) {
-        binding.status.text = "正在匯入舊版資料…"
         Thread {
             val result = runCatching {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
@@ -44,17 +168,30 @@ class MangaHomeActivity : Activity() {
                 LegacyBackupImporter.importJson(applicationContext, json)
             }
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 result.onSuccess { summary ->
-                    binding.status.text = "匯入完成：帳號 ${if (summary.account) "有" else "無"}、Token ${if (summary.token) "有" else "無"}、" +
-                        "小說收藏 ${summary.novelShelf}、閱讀 ${summary.novelReading}、書籤 ${summary.novelBookmarks}、設定 ${summary.settings} 項"
-                    Toast.makeText(this, "舊版資料已匯入", Toast.LENGTH_LONG).show()
+                    AlertDialog.Builder(this)
+                        .setTitle("匯入完成")
+                        .setMessage(
+                            "帳號密碼：${if (summary.account) "已匯入" else "無"}\n" +
+                                "網站 Token：${if (summary.token) "已匯入" else "無"}\n" +
+                                "可攜設定：${summary.settings} 項\n" +
+                                "小說收藏：${summary.novelShelf} 本\n" +
+                                "小說閱讀紀錄：${summary.novelReading} 筆\n" +
+                                "小說書籤：${summary.novelBookmarks} 本\n" +
+                                "下載紀錄：${summary.downloadRecords} 本漫畫\n\n" +
+                                "備份檔含明文帳密，建議匯入後刪除。"
+                        )
+                        .setPositiveButton("好", null)
+                        .show()
                 }.onFailure {
-                    binding.status.text = "匯入失敗：${it.message ?: "格式錯誤"}"
-                    Toast.makeText(this, binding.status.text, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "匯入失敗：${it.message ?: "格式錯誤"}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
         private const val IMPORT_BACKUP_REQUEST = 51

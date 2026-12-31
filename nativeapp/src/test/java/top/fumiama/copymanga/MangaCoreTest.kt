@@ -95,6 +95,34 @@ class MangaCoreTest {
     }
 
     @Test
+    fun parseHomeExtractsSectionsFromNestedAndDirectItems() {
+        val results = JSONObject()
+            .put("recComics", JSONObject().put("list", org.json.JSONArray().put(
+                JSONObject().put("comic", JSONObject().put("name", "推薦作").put("path_word", "rec"))
+            )))
+            .put("hotComics", org.json.JSONArray().put(
+                JSONObject().put("comic", JSONObject().put("name", "熱門作").put("path_word", "hot"))
+            ))
+            .put("finishComics", JSONObject().put("list", org.json.JSONArray().put(
+                JSONObject().put("name", "完結作").put("path_word", "fin")
+            )))
+        val home = MangaModels.parseHome(results)
+        assertEquals(listOf("推薦", "熱門", "完結"), home.sections.map { it.title })
+        assertEquals("推薦作", home.sections[0].comics[0].name)
+        assertEquals("熱門作", home.sections[1].comics[0].name)
+        assertEquals("完結作", home.sections[2].comics[0].name)
+    }
+
+    @Test
+    fun parseSearchComicsSupportsDirectAndWrappedItems() {
+        val results = JSONObject().put("list", org.json.JSONArray()
+            .put(JSONObject().put("name", "直接").put("path_word", "a"))
+            .put(JSONObject().put("comic", JSONObject().put("name", "包裝").put("path_word", "b"))))
+        val comics = MangaModels.parseSearchComics(results)
+        assertEquals(listOf("直接", "包裝"), comics.map { it.name })
+    }
+
+    @Test
     fun mergeByKeyKeepsNewerReadingRecord() {
         val existing = org.json.JSONArray().put(JSONObject().put("slug", "a").put("updatedAt", 100).put("scrollY", 1))
         val imported = org.json.JSONArray().put(JSONObject().put("slug", "a").put("updatedAt", 200).put("scrollY", 2))
