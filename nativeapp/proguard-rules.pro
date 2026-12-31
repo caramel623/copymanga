@@ -1,1 +1,5 @@
-# Keep default release rules; add application-specific rules here if needed.
+# Keep persisted Gson checkpoint field names stable across updates.
+-keep class top.fumiama.copymanga.tool.DownloadCheckpoint {
+    <fields>;
+    <init>();
+}

@@ -82,6 +82,7 @@ class MangaCache(
                 file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
                 tmp.delete()
             }
+            prune()
         }
     }
 
@@ -89,9 +90,26 @@ class MangaCache(
         root.deleteRecursively()
     }
 
+    private fun prune() {
+        val files = root.listFiles { file -> file.isFile && file.extension == "json" } ?: return
+        if (files.size > MAX_CACHE_FILES) {
+            files.sortedBy { it.lastModified() }
+                .take(files.size - MAX_CACHE_FILES)
+                .forEach { it.delete() }
+        }
+        root.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
+            ?.filter { now() - it.lastModified() > TMP_MAX_AGE_MS }
+            ?.forEach { it.delete() }
+    }
+
     private fun fileFor(key: String): java.io.File {
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         return java.io.File(root, "$hash.json")
+    }
+
+    private companion object {
+        const val MAX_CACHE_FILES = 500
+        const val TMP_MAX_AGE_MS = 10 * 60 * 1000L
     }
 }

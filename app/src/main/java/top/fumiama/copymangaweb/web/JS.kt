@@ -5,7 +5,6 @@ import android.net.Uri
 import android.webkit.JavascriptInterface
 import top.fumiama.copymangaweb.activity.MainActivity.Companion.wm
 import top.fumiama.copymangaweb.tool.SiteConfig
-import top.fumiama.copymangaweb.tool.LocalCredentialStore
 import top.fumiama.copymangaweb.tool.PropertiesTools
 import java.io.File
 import android.os.Build
@@ -54,34 +53,6 @@ class JS(private val comicWebView: Boolean = false) {
                     .invoke(traditionalTransliterator, text) as String
             }.getOrDefault(text)
         } else text
-    }
-    private fun isLoginPage(pageUrl: String): Boolean {
-        val activity = wm?.get() ?: return false
-        val path = Uri.parse(pageUrl).path.orEmpty().lowercase()
-        return SiteConfig.isAllowed(activity, pageUrl) && (path.contains("login") || path.contains("sign"))
-    }
-
-    @JavascriptInterface
-    fun hasSavedLogin(pageUrl: String): Boolean = isLoginPage(pageUrl) &&
-        (wm?.get()?.let { LocalCredentialStore(it).load() != null } == true)
-
-    @JavascriptInterface
-    fun getSavedAccount(pageUrl: String): String = if (isLoginPage(pageUrl))
-        wm?.get()?.let { LocalCredentialStore(it).load()?.first } ?: "" else ""
-
-    @JavascriptInterface
-    fun getSavedPassword(pageUrl: String): String = if (isLoginPage(pageUrl))
-        wm?.get()?.let { LocalCredentialStore(it).load()?.second } ?: "" else ""
-
-    @JavascriptInterface
-    fun saveLogin(pageUrl: String, account: String, password: String) {
-        if (!isLoginPage(pageUrl) || account.isBlank() || password.isBlank()) return
-        wm?.get()?.let { LocalCredentialStore(it).save(account, password) }
-    }
-
-    @JavascriptInterface
-    fun clearSavedLogin() {
-        wm?.get()?.let { LocalCredentialStore(it).clear() }
     }
     @JavascriptInterface
     fun loadComic(url: String) {

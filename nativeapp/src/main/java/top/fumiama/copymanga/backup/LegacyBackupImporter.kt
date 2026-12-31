@@ -3,6 +3,7 @@ package top.fumiama.copymanga.backup
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import top.fumiama.copymanga.tool.LegacyAppSettings
 import top.fumiama.copymanga.tool.LocalCredentialStore
 import top.fumiama.copymanga.tool.MangaSessionStore
@@ -74,7 +75,9 @@ object LegacyBackupImporter {
 
         val novelDownloads = data.opt("novelDownloads")
         if (novelDownloads is JSONObject || novelDownloads is JSONArray) {
-            writeTextAtomic(File(ctx.filesDir, "novel_downloads.json"), novelDownloads.toString())
+            val existingDownloads = readJsonValue(File(ctx.filesDir, "novel_downloads.json"))
+            val mergedDownloads = BackupMerger.mergeNovelDownloads(existingDownloads, novelDownloads)
+            writeTextAtomic(File(ctx.filesDir, "novel_downloads.json"), mergedDownloads.toString())
         }
         data.optJSONObject("mangaNavigation")?.let {
             writeTextAtomic(File(ctx.filesDir, "manga_navigation_legacy.json"), it.toString())
@@ -96,6 +99,9 @@ object LegacyBackupImporter {
 
     private fun readJsonObject(file: File): JSONObject =
         if (!file.isFile) JSONObject() else runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrElse { JSONObject() }
+
+    private fun readJsonValue(file: File): Any? =
+        if (!file.isFile) null else runCatching { JSONTokener(file.readText(Charsets.UTF_8)).nextValue() }.getOrNull()
 
     private fun writeTextAtomic(file: File, text: String) {
         file.parentFile?.mkdirs()
@@ -172,5 +178,36 @@ object BackupMerger {
             if (chapters.isNotEmpty()) result.put(comic, JSONArray(chapters.toList()))
         }
         return result
+    }
+
+    fun mergeNovelDownloads(existing: Any?, imported: Any?): JSONArray {
+        fun toArray(value: Any?): JSONArray = when (value) {
+            is JSONArray -> value
+            is JSONObject -> JSONArray().apply {
+                value.keys().forEach { key ->
+                    val item = value.optJSONObject(key) ?: return@forEach
+                    if (!item.has("slug")) item.put("slug", key)
+                    put(item)
+                }
+            }
+            else -> JSONArray()
+        }
+        val bySlug = linkedMapOf<String, JSONObject>()
+        fun addAll(array: JSONArray) {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val slug = item.optString("slug")
+                if (slug.isBlank()) continue
+                val current = bySlug[slug]
+                if (current == null || item.optLong("downloadedAt") >= current.optLong("downloadedAt")) {
+                    bySlug[slug] = item
+                }
+            }
+        }
+        addAll(toArray(existing))
+        addAll(toArray(imported))
+        return JSONArray().apply {
+            bySlug.values.sortedByDescending { it.optLong("downloadedAt") }.forEach { put(it) }
+        }
     }
 }

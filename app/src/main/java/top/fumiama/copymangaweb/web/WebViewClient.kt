@@ -30,6 +30,11 @@ class WebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         val url = request?.url?.toString().orEmpty()
+        if (request?.isForMainFrame == true && url.isNotBlank() &&
+            !url.startsWith("about:") && !SiteConfig.isAllowed(context, url)) {
+            Toast.makeText(context, R.string.blocked_ad, Toast.LENGTH_SHORT).show()
+            return true
+        }
         if (request?.isForMainFrame == true &&
             !comicWebView &&
             url.contains("/details/comic/")) {
@@ -46,7 +51,7 @@ class WebViewClient(
             if (jsFileName == "i.js") {
                 wm?.get()?.onVisiblePageStarted(it, comicWebView)
             }
-            if(!SiteConfig.isAllowed(context, it)){
+            if (!it.startsWith("about:") && !SiteConfig.isAllowed(context, it)) {
                 view?.goBack()
                 Toast.makeText(context, R.string.blocked_ad, Toast.LENGTH_SHORT).show()
             }

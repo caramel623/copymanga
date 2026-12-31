@@ -10,7 +10,6 @@ data class DownloadCheckpoint(
     var imageUrls: Array<String> = emptyArray(),
     var completed: BooleanArray = BooleanArray(0),
     var compressZip: Boolean = true,
-    var treeUri: String? = null,
     var updatedAt: Long = 0L
 )
 
@@ -74,13 +73,11 @@ class DownloadCheckpointStore(private val root: File) {
         comicName: String,
         outputName: String,
         urls: Array<String>,
-        compressZip: Boolean,
-        treeUri: String?
+        compressZip: Boolean
     ): DownloadCheckpoint = synchronized(lock) {
         val checkpoint = storeUrls(hash, comicName, urls)
         checkpoint.outputName = outputName
         checkpoint.compressZip = compressZip
-        checkpoint.treeUri = treeUri
         save(checkpoint)
         checkpoint
     }

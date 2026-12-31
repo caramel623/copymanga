@@ -20,7 +20,16 @@ object SiteConfig {
     }
 
     fun isAllowed(context: Context, url: String): Boolean {
-        val expected = Uri.parse(get(context)).host?.removePrefix("www.") ?: return false
-        return Uri.parse(url).host?.removePrefix("www.") == expected
+        val expected = Uri.parse(get(context))
+        val target = Uri.parse(url)
+        val expectedHost = expected.host?.removePrefix("www.") ?: return false
+        val targetHost = target.host?.removePrefix("www.") ?: return false
+        if (expectedHost != targetHost) return false
+        if (expected.scheme != target.scheme) return false
+        val expectedPort = expected.port.takeIf { it != -1 }
+            ?: if (expected.scheme == "https") 443 else 80
+        val targetPort = target.port.takeIf { it != -1 }
+            ?: if (target.scheme == "https") 443 else 80
+        return expectedPort == targetPort
     }
 }

@@ -60,6 +60,7 @@ class MangaDownloadActivity : Activity() {
         binding.downloadStatus.text = "載入章節中…"
         binding.downloadChapters.removeAllViews()
         Thread {
+            runCatching { checkpointStore.sweepInvalid() }
             val result = runCatching { api.chapterListAll(pathWord, groupPath) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -190,6 +191,16 @@ class MangaDownloadActivity : Activity() {
         running = true
         exit = false
         updateProgressText()
+        DownloadService.timeoutListener = {
+            exit = true
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                running = false
+                updateProgressText()
+                binding.downloadStatus.text = "前景服務已達時限，下載已暫停，進度已保留"
+                Toast.makeText(this, "下載已暫停，進度已保留", Toast.LENGTH_LONG).show()
+            }
+        }
         DownloadService.start(this, "正在下載：$comicName", "準備下載…")
         val target = chapters.filter { it.uuid in selected }
         Thread {
@@ -223,6 +234,7 @@ class MangaDownloadActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                    DownloadService.timeoutListener = null
                     DownloadService.stop(this)
                 }
             }
@@ -249,7 +261,7 @@ class MangaDownloadActivity : Activity() {
         val hash = chapter.uuid
         val outputName = safeName("$comicName-${chapter.name}")
         val compressZip = settings().let { it["compressZip"] != "false" }
-        val checkpoint = checkpointStore.prepareDownload(hash, comicName, outputName, urls.toTypedArray(), compressZip, null)
+        val checkpoint = checkpointStore.prepareDownload(hash, comicName, outputName, urls.toTypedArray(), compressZip)
         val quality = settings()["quality"].toIntOrNull() ?: 1500
         val rootDir = File(getExternalFilesDir(""), safeName(comicName))
         val downloader = DownloadTools()
@@ -357,7 +369,8 @@ class MangaDownloadActivity : Activity() {
 
     private fun settings() = PropertiesTools(File("$filesDir/settings.properties"))
 
-    private fun safeName(value: String): String = value.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+    private fun safeName(value: String): String =
+        value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trimStart('.').ifBlank { "_" }
 
     private fun uiStatus(message: String) {
         runOnUiThread {
@@ -368,6 +381,7 @@ class MangaDownloadActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onDestroy() {
+        DownloadService.timeoutListener = null
         if (running) {
             exit = true
             DownloadService.stop(this)

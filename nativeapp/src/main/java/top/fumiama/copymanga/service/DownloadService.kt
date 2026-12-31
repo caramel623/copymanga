@@ -45,7 +45,9 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        runCatching { timeoutListener?.invoke() }
+        val listener = timeoutListener
+        timeoutListener = null
+        runCatching { listener?.invoke() }
         stopSelf()
     }
 

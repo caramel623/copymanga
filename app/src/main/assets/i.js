@@ -241,38 +241,7 @@ if (typeof (loaded) == "undefined") {
             setTimeout(function () { invoke.sortBookrackByUpdateTime(); }, 300);
         },
         prepareEncryptedLogin: function () {
-            var password = document.querySelector('input[type="password"]');
-            if (!password || document.getElementById("cm-local-login")) return;
-            var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-            var passwordIndex = inputs.indexOf(password);
-            var account = inputs.slice(0, passwordIndex).reverse().find(function (input) {
-                return input.type == "text" || input.type == "email" || input.type == "tel";
-            });
-            if (!account) return;
-
-            var label = document.createElement("label");
-            label.id = "cm-local-login";
-            label.style.cssText = "display:block;padding:10px 4px;color:#555;font-size:14px;";
-            var checkbox = document.createElement("input");
-            checkbox.type = "checkbox";
-            checkbox.checked = GM.hasSavedLogin(location.href);
-            label.appendChild(checkbox);
-            label.appendChild(document.createTextNode(" 僅在此裝置加密儲存並自動填入"));
-            (password.parentElement || password).insertAdjacentElement("afterend", label);
-
-            if (checkbox.checked) {
-                account.value = GM.getSavedAccount(location.href);
-                password.value = GM.getSavedPassword(location.href);
-                account.dispatchEvent(new Event("input", { bubbles: true }));
-                password.dispatchEvent(new Event("input", { bubbles: true }));
-            }
-            checkbox.addEventListener("change", function () {
-                if (!checkbox.checked) GM.clearSavedLogin();
-            });
-            var form = password.closest("form");
-            var save = function () { if (checkbox.checked) GM.saveLogin(location.href, account.value, password.value); };
-            if (form) form.addEventListener("submit", save);
-            else document.querySelectorAll('button').forEach(function (button) { button.addEventListener("click", save); });
+            return;
         },
         convertRanobeToTraditional: function () {
             if (!GM.isRanobeTraditionalEnabled()) {

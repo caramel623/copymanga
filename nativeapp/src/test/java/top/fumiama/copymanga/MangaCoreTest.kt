@@ -64,6 +64,34 @@ class MangaCoreTest {
     }
 
     @Test
+    fun cachePrunesToMaximumFileCount() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "manga-cache-prune-${System.nanoTime()}")
+        try {
+            val cache = MangaCache(dir) { 1000L }
+            for (i in 0 until 505) cache.put("key-$i", """{"code":200}""")
+            val count = dir.listFiles { file -> file.isFile && file.extension == "json" }?.size ?: 0
+            assertTrue(count <= 500)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun mergeNovelDownloadsKeepsNewerRecordBySlug() {
+        val existing = org.json.JSONArray()
+            .put(JSONObject().put("slug", "a").put("downloadedAt", 200).put("name", "new"))
+            .put(JSONObject().put("slug", "b").put("downloadedAt", 50))
+        val imported = org.json.JSONArray()
+            .put(JSONObject().put("slug", "a").put("downloadedAt", 100).put("name", "old"))
+            .put(JSONObject().put("slug", "c").put("downloadedAt", 300))
+        val merged = top.fumiama.copymanga.backup.BackupMerger.mergeNovelDownloads(existing, imported)
+        assertEquals(3, merged.length())
+        assertEquals("c", merged.getJSONObject(0).getString("slug"))
+        assertEquals("new", merged.getJSONObject(1).getString("name"))
+        assertEquals("b", merged.getJSONObject(2).getString("slug"))
+    }
+
+    @Test
     fun parseRemovedComicMessageIsNotRiskControl() {
         try {
             MangaResponseParser.parseEnvelope("""{"code":210,"message":"該作品已下架或已合併"}""", 200)

@@ -1,10 +1,10 @@
 # PROJECT STATUS — 拷貝WEB
 
-更新日期：2026-12-31
+更新日期：2027-01-01
 
 目前分支：`agent/beta1`
 
-目前應用程式版本：`2.3.13-web`（versionCode `2026123101`）
+目前應用程式版本：舊版 `:app` `2.3.13-web`；新版 `:nativeapp` `Copy漫畫 3.0.0`（未升版，含後續書架／章節排序與風控備援改進）
 遠端儲存庫：<https://github.com/caramel623/copymanga>
 
 ## 專案用途
@@ -15,7 +15,7 @@
 
 - 預設國際版網站入口 `https://www.mangacopy.com/`
 - 使用者可修改網站入口網址
-- 登入帳密可選擇儲存，資料只存在本機並透過 Android Keystore 加密
+- 登入帳密可選擇儲存，資料只存在本機並透過 Android Keystore 加密（舊版 WebView 已移除 JS 自動填入以降低憑證外洩風險）
 - 書架與漫畫章節瀏覽
 - 上下連續閱讀及左右翻頁模式
 - 閱讀畫質、預載、速度、重試、快取及閱讀方向設定
@@ -70,7 +70,7 @@
 
 ## 主要檔案用途
 
-- `app/src/main/assets/i.js`：行動版頁面修改、章節點擊、書架排序及登入欄位處理。
+- `app/src/main/assets/i.js`：行動版頁面修改、章節點擊、書架排序（登入欄位自動填入已停用）。
 - `app/src/main/assets/h.js`：桌面版章節／圖片網址掃描及閱讀器分批啟動。
 - `MainActivity.kt`：WebView 管理、閱讀器啟動、網址與返回歷史協調。
 - `ViewMangaActivity.kt`：原生漫畫閱讀器、閱讀模式、章節導覽與返回。
@@ -119,6 +119,7 @@
 
 ## 最近測試結果
 
+- 2027-01-01 審查修正：`:nativeapp:testDebugUnitTest`、`:app:testDebugUnitTest`、兩模組 `assembleDebug` 與 `assembleRelease` 全部成功；修正舊版 WebView 憑證 bridge、備份匯入資料覆寫、下載路徑、Gson release keep rules、Service timeout、快取上限與書架增量渲染等問題。
 - 2026-12-31 `Copy漫畫 3.0.0`（`top.fumiama.copymanga`，versionCode `2026123101`）實機（XQ-DC72 Android 17、MOMOBOOK Android 11）驗證首頁、更多列表（推薦共 1500 本、已載入 20 本）、實際舊版備份匯入與小說詳情；Release APK 簽章 MD5 與舊版同為 `68c68c8045e1dfafb99907eb96836b4d`。
 - 2026-12-31 `:nativeapp:testDebugUnitTest`：成功，19 項測試通過（簽章、標頭、210 解析、模型、快取、備份合併、閱讀歷史、下載 checkpoint）。
 - 2026-12-31 `:nativeapp:connectedDebugAndroidTest`：在 MOMOBOOK 以實際匯出的 `copymanga_backup_20261231_155952.cmbackup` 驗證匯入成功（帳號密碼、小說 186 本收藏、52 筆閱讀紀錄、書籤與設定）。

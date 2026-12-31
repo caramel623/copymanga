@@ -27,7 +27,8 @@ class NovelDownloadStore(
         File(context.filesDir, "novel_parts")
     )
 
-    fun sanitizedSlug(slug: String): String = slug.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    fun sanitizedSlug(slug: String): String =
+        slug.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifBlank { "_" }
 
     fun epubFile(slug: String): File = File(novelsDir, sanitizedSlug(slug) + ".epub")
 

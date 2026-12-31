@@ -391,6 +391,7 @@ class MangaApiClient(private val context: Context) {
                 forceRefresh = forceRefresh
             )
         } catch (first: Exception) {
+            if (first is MangaApiException && first.riskControlled) throw first
             getResults(
                 "/api/v3/comic/${encode(pathWord)}/chapter2/${encode(uuid)}",
                 params = params,

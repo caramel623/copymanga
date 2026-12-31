@@ -33,6 +33,7 @@ class MangaLibraryActivity : Activity() {
     private var onlineLoaded = false
     private var onlineLoading = false
     private var onlineRequestSeq = 0
+    private var onlineRenderedCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,14 +186,15 @@ class MangaLibraryActivity : Activity() {
                     onlineTotal = page.total
                     onlineHasMore = page.hasMore
                     onlineLoaded = true
-                    renderOnline()
+                    renderOnline(reset = reset)
                 }.onFailure {
                     if (reset) {
                         onlineLoaded = false
                         binding.libraryOnlineStatus.text = "線上書架載入失敗：${it.message ?: "未知錯誤"}"
                         binding.libraryLoadMore.visibility = View.GONE
                     } else {
-                        renderOnline()
+                        binding.libraryLoadMore.text = "載入更多"
+                        binding.libraryLoadMore.visibility = if (onlineHasMore) View.VISIBLE else View.GONE
                         binding.libraryOnlineStatus.text =
                             "載入更多失敗：${it.message ?: "未知錯誤"}（已載入 ${onlineComics.size} 本）"
                     }
@@ -201,14 +203,17 @@ class MangaLibraryActivity : Activity() {
         }.start()
     }
 
-    private fun renderOnline() {
-        binding.libraryOnline.removeAllViews()
+    private fun renderOnline(reset: Boolean = true) {
         if (!api.isLoggedIn()) {
+            binding.libraryOnline.removeAllViews()
+            onlineRenderedCount = 0
             binding.libraryOnlineStatus.text = "登入後顯示線上收藏"
             binding.libraryLoadMore.visibility = View.GONE
             return
         }
         if (onlineComics.isEmpty()) {
+            binding.libraryOnline.removeAllViews()
+            onlineRenderedCount = 0
             if (onlineLoaded) binding.libraryOnlineStatus.text = "線上書架是空的"
             binding.libraryLoadMore.visibility = View.GONE
             return
@@ -218,9 +223,46 @@ class MangaLibraryActivity : Activity() {
         } else {
             "已載入 ${onlineComics.size} 本"
         }
-        binding.libraryOnline.addView(buildGrid(onlineComics) { comic -> onlineCard(comic) })
+        if (reset) {
+            binding.libraryOnline.removeAllViews()
+            onlineRenderedCount = 0
+        }
+        appendOnlineRows()
         binding.libraryLoadMore.text = "載入更多"
         binding.libraryLoadMore.visibility = if (onlineHasMore) View.VISIBLE else View.GONE
+    }
+
+    private fun appendOnlineRows() {
+        val columns = gridColumns()
+        if (onlineRenderedCount > 0 && onlineRenderedCount % columns != 0 &&
+            binding.libraryOnline.childCount > 0) {
+            binding.libraryOnline.removeViewAt(binding.libraryOnline.childCount - 1)
+        }
+        val start = (onlineRenderedCount / columns) * columns
+        if (start >= onlineComics.size) {
+            onlineRenderedCount = onlineComics.size
+            return
+        }
+        onlineComics.subList(start, onlineComics.size).chunked(columns).forEach { rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+            rowItems.forEach { comic ->
+                val view = onlineCard(comic)
+                view.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(10)
+                }
+                row.addView(view)
+            }
+            for (i in rowItems.size until columns) {
+                row.addView(android.widget.Space(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = dp(10) })
+            }
+            binding.libraryOnline.addView(row)
+        }
+        onlineRenderedCount = onlineComics.size
     }
 
     private fun onlineCard(comic: MangaComic): LinearLayout = LinearLayout(this).apply {
@@ -237,9 +279,11 @@ class MangaLibraryActivity : Activity() {
         addView(subView(comic.author))
     }
 
+    private fun gridColumns(): Int = (resources.displayMetrics.widthPixels / dp(122)).coerceAtLeast(2)
+
     private fun <T> buildGrid(records: List<T>, card: (T) -> LinearLayout): LinearLayout {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val columns = (resources.displayMetrics.widthPixels / dp(122)).coerceAtLeast(2)
+        val columns = gridColumns()
         records.chunked(columns).forEach { rowItems ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL

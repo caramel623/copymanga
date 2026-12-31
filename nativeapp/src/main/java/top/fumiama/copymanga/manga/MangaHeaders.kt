@@ -101,8 +101,6 @@ class MangaIdentityStore(context: Context) {
         fun generateDeviceInfo(): String =
             "${Random.nextInt(1000000, 10000000)}V-${Random.nextInt(1000, 10000)}"
 
-        private fun generatePseudoid(): String = randomString(16)
-
         private fun randomString(length: Int): String =
             (0 until length).map { ALPHANUM[Random.nextInt(ALPHANUM.length)] }.joinToString("")
     }

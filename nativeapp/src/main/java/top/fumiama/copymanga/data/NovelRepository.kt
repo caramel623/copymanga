@@ -70,23 +70,49 @@ class NovelRepository(private val context: Context) {
 
     fun loadResource(address: String, encoding: String): Pair<String, String> {
         val connection = open(address)
-        val contentType = connection.contentType.orEmpty().lowercase()
-        val bytes = connection.inputStream.use { it.readBytes() }
-        connection.disconnect()
-        return contentType to bytes.toString(charset(encoding.ifBlank { "UTF-8" }))
+        try {
+            val contentType = connection.contentType.orEmpty().lowercase()
+            val buffer = ByteArray(8192)
+            val output = java.io.ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > MAX_RESOURCE_BYTES) {
+                        throw IllegalArgumentException("章節內容過大")
+                    }
+                    output.write(buffer, 0, count)
+                }
+            }
+            return contentType to String(output.toByteArray(), charset(encoding.ifBlank { "UTF-8" }))
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun resolveUrl(value: String): String =
         if (value.isBlank() || value.startsWith("http://") || value.startsWith("https://")) value
-        else runCatching { URL(URL("https://api.copy202602.com/"), value).toString() }.getOrDefault(value)
+        else runCatching {
+            val host = top.fumiama.copymanga.manga.MangaHostStore(context).hosts().firstOrNull()
+                ?: top.fumiama.copymanga.manga.MangaHosts.STATIC.first()
+            URL(URL("https://$host/"), value).toString()
+        }.getOrDefault(value)
 
-    private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 15_000
-        readTimeout = 30_000
-        instanceFollowRedirects = true
-        setRequestProperty("Accept", "application/json,text/plain,text/html,*/*")
-        setRequestProperty("User-Agent", "CopyMangaWeb/1.6.1 Android")
+    private fun open(url: String): HttpURLConnection {
+        val parsed = URL(url)
+        require(parsed.protocol == "https" || parsed.protocol == "http") { "不支援的網址協定" }
+        return (parsed.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json,text/plain,text/html,*/*")
+            setRequestProperty("User-Agent", "CopyMangaWeb/1.6.1 Android")
+        }
     }
 
     private fun encodePath(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    companion object {
+        private const val MAX_RESOURCE_BYTES = 10 * 1024 * 1024
+    }
 }

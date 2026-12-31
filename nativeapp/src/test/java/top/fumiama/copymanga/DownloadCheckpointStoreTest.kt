@@ -18,7 +18,7 @@ class DownloadCheckpointStoreTest {
         try {
             val store = DownloadCheckpointStore(root)
             val urls = arrayOf("https://example/1.jpg", "https://example/2.jpg")
-            val checkpoint = store.prepareDownload("chapter", "comic", "comic-01", urls, true, null)
+            val checkpoint = store.prepareDownload("chapter", "comic", "comic-01", urls, true)
 
             store.stageImage("chapter", 0).writeBytes(byteArrayOf(1, 2, 3))
             store.markCompleted(checkpoint, 0)

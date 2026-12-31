@@ -4,6 +4,7 @@ import java.io.File
 
 object NovelDownloadParts {
     fun prepare(directory: File, traditional: Boolean, volumeIds: List<String>) {
+        require(directory.name != "." && directory.name != "..") { "Invalid download directory: $directory" }
         val marker = File(directory, ".resume-mode")
         val expectedMode = buildString {
             append(traditional)

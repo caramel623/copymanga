@@ -111,6 +111,14 @@ class MangaSettingsActivity : Activity() {
         fields += Triple(key, spinner, values)
     }
 
+    private fun reloadSettingsFromDisk() {
+        properties = PropertiesTools(File("$filesDir/settings.properties"))
+        fields.forEach { (key, spinner, values) ->
+            val current = properties[key].takeUnless { it == "null" }
+            if (current != null) spinner.setSelection(values.indexOf(current).coerceAtLeast(0))
+        }
+    }
+
     private fun toggleLogin() {
         if (MangaSessionStore(this).loadToken().isNullOrBlank()) {
             startActivity(Intent(this, MangaLoginActivity::class.java))
@@ -213,6 +221,7 @@ class MangaSettingsActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 result.onSuccess { summary ->
+                    reloadSettingsFromDisk()
                     AlertDialog.Builder(this)
                         .setTitle("匯入完成")
                         .setMessage(
