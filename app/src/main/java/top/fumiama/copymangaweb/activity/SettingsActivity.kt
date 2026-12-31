@@ -7,8 +7,11 @@ import android.widget.Spinner
 import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
+import android.app.AlertDialog
 import top.fumiama.copymangaweb.BuildConfig
 import top.fumiama.copymangaweb.R
+import top.fumiama.copymangaweb.backup.LegacyBackupExporter
+import top.fumiama.copymangaweb.backup.LegacyBackupFormat
 import top.fumiama.copymangaweb.databinding.ActivitySettingsBinding
 import top.fumiama.copymangaweb.tool.PropertiesTools
 import top.fumiama.copymangaweb.tool.SiteConfig
@@ -56,6 +59,7 @@ class SettingsActivity : Activity() {
                 IMPORT_NOVEL_DATA_REQUEST
             )
         }
+        binding.exportAllData.setOnClickListener { confirmExportAllData() }
 
         add(binding.webDarkMode, "webDarkMode", arrayOf("開啟：深藍底淺色字", "關閉：網站原始配色"), arrayOf("true", "false"), "false")
         add(binding.novelShelfEntry, "novelShelfEntry", arrayOf("開啟：書架頁顯示本地書架入口", "關閉：書架頁不顯示"), arrayOf("true", "false"), "true")
@@ -104,6 +108,10 @@ class SettingsActivity : Activity() {
             if (resultCode == RESULT_OK) data?.data?.let(::importNovelData)
             return
         }
+        if (requestCode == EXPORT_ALL_DATA_REQUEST) {
+            if (resultCode == RESULT_OK) data?.data?.let(::exportAllData)
+            return
+        }
         if (requestCode != DOWNLOAD_FOLDER_REQUEST || resultCode != RESULT_OK) return
         data?.data?.let { uri ->
             contentResolver.takePersistableUriPermission(uri,
@@ -150,6 +158,56 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun confirmExportAllData() {
+        val summary = runCatching { LegacyBackupExporter.summary(this) }
+            .getOrElse { "無法讀取部分資料：${it.message ?: "未知錯誤"}" }
+        AlertDialog.Builder(this)
+            .setTitle("匯出所有資料")
+            .setMessage(
+                "備份檔為明文 JSON，包含帳號密碼與登入 Token。\n" +
+                    "請勿分享、上傳或留在公開位置；匯入新 App 後建議刪除備份檔。\n\n$summary"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("選擇儲存位置") { _, _ ->
+                startActivityForResult(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, LegacyBackupFormat.suggestedFileName())
+                    },
+                    EXPORT_ALL_DATA_REQUEST
+                )
+            }
+            .show()
+    }
+
+    private fun exportAllData(uri: Uri) {
+        Toast.makeText(this, "正在產生備份檔…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching {
+                val json = LegacyBackupExporter.buildJson(applicationContext)
+                contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(json)
+                } ?: error("無法開啟輸出檔案")
+            }
+            runOnUiThread {
+                if (result.isSuccess) {
+                    Toast.makeText(
+                        this,
+                        "所有資料已匯出。備份檔含帳號密碼明文，匯入後請刪除。",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this,
+                        "匯出失敗：${result.exceptionOrNull()?.message ?: "無法寫入檔案"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
     private fun updateDownloadLocationText() {
         val uri = properties["downloadTreeUri"]
         binding.downloadLocation.text = if (uri == "null") "應用程式預設資料夾" else Uri.parse(uri).toString()
@@ -168,5 +226,6 @@ class SettingsActivity : Activity() {
         private const val DOWNLOAD_FOLDER_REQUEST = 41
         private const val EXPORT_NOVEL_DATA_REQUEST = 42
         private const val IMPORT_NOVEL_DATA_REQUEST = 43
+        private const val EXPORT_ALL_DATA_REQUEST = 44
     }
 }

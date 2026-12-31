@@ -1,10 +1,10 @@
 # PROJECT STATUS — 拷貝WEB
 
-更新日期：2026-12-29
+更新日期：2026-12-31
 
 目前分支：`agent/beta1`
 
-目前應用程式版本：`2.3.12-web`（versionCode `2026122901`）
+目前應用程式版本：`2.3.13-web`（versionCode `2026123101`）
 遠端儲存庫：<https://github.com/caramel623/copymanga>
 
 ## 專案用途
@@ -83,6 +83,8 @@
 
 ## 最近正在處理的工作
 
+`2.3.13-web` 已於 2026-12-31 發行：設定新增「匯出所有資料」，輸出明文 `.cmbackup`（JSON）供新版 `Copy漫畫` 遷移使用，包含帳號密碼、網站登入 Token、可攜設定、小說收藏／閱讀紀錄／書籤、下載紀錄與可取得的漫畫導覽狀態；匯出前會顯示明文警告。下一步依 `2026-12-31-native-manga-ui-design.md` 建立 `:nativeapp`（`Copy漫畫`）。
+
 `2.3.12-web` 已於 2026-12-29 發行（測試版）：小說直式排版改依扣除上下留白後的可用高度計算欄列數，並將欄位垂直置中，使頁面上下留白一致，修正下方多出留白的問題。
 
 `2.3.11-web` 已於 2026-12-27 發行（測試版）：小說直式分頁改用 WebView 實際 CSS 縮放換算，修正 MOMOBOOK（Activity density 與 WebView 縮放不同）直式文字被裁切的問題，並補上首次載入完成後強制重繪；已在 MOMOBOOK（Android 11）與 XQ-DC72（Android 17）實機驗證直式顯示、工具列開關、字級調整與翻頁。
@@ -113,6 +115,8 @@
 
 ## 最近測試結果
 
+- 2026-12-31 `testDebugUnitTest`：成功，新增 `LegacyBackupFormatTest`、`LegacyBackupCollectorTest`（備份格式 roundtrip、格式／版本驗證、設定過濾、書籤收集）。
+- 2026-12-31 `assembleRelease`：成功（含 R8/minify）；`2.3.13-web` 匯出功能版本已發行。
 - 2026-12-29 `testDebugUnitTest`：成功，38 項測試通過（直式固定欄列分頁、代理對、舊 scrollX 遷移、工具列與列數下限）。
 - 2026-12-29 `assembleDebug`：成功；MOMOBOOK（Android 11、API 30、WebView 153、WebView scale 1.875）實機驗證直式版面上下留白一致（WebView 頂端到文字 63 px、文字到底端 62 px）。
 - 2026-12-29 `assembleRelease`：成功（含 R8/minify）；`2.3.12-web` 測試版 APK 已發行。
