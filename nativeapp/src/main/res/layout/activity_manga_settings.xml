@@ -37,11 +37,19 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="漫畫網路模式"
+            android:layout_marginTop="16dp"
+            android:text="漫畫網路"
             android:textColor="@color/text"
-            android:textSize="16sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="漫畫網路模式"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
 
         <Spinner
             android:id="@+id/settingsMode"
@@ -51,10 +59,10 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:text="偽裝版本"
-            android:textColor="@color/text"
-            android:textSize="14sp" />
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
 
         <Spinner
             android:id="@+id/settingsVersion"
@@ -62,21 +70,148 @@
             android:layout_height="48dp" />
 
         <Button
-            android:id="@+id/settingsSave"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="20dp"
-            android:background="@drawable/bg_accent"
-            android:text="儲存設定"
-            android:textColor="#FFFFFF" />
-
-        <Button
             android:id="@+id/settingsApiTest"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_surface"
             android:text="測試 API"
             android:textColor="@color/text" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="下載"
+            android:textColor="@color/text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="章節儲存格式"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
+
+        <Spinner
+            android:id="@+id/settingsCompressZip"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="下載位置固定為 App 專屬資料夾（Android/data/top.fumiama.copymanga/files）"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="閱讀器"
+            android:textColor="@color/text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/settingsReaderSettings"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface"
+            android:text="閱讀器設定"
+            android:textColor="@color/text" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="輕小說"
+            android:textColor="@color/text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/settingsNovelLibrary"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface"
+            android:text="開啟本地輕小說書架"
+            android:textColor="@color/text" />
+
+        <Button
+            android:id="@+id/settingsExportNovel"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface"
+            android:text="匯出小說清單及閱讀歷史"
+            android:textColor="@color/text" />
+
+        <Button
+            android:id="@+id/settingsImportNovel"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface"
+            android:text="匯入小說清單及閱讀歷史"
+            android:textColor="@color/text" />
+
+        <Button
+            android:id="@+id/settingsImportLegacy"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface"
+            android:text="匯入舊版 App 資料（.cmbackup）"
+            android:textColor="@color/text" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="帳號"
+            android:textColor="@color/text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/settingsAccountStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/muted"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/settingsLoginLogout"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface"
+            android:textColor="@color/text" />
+
+        <TextView
+            android:id="@+id/settingsVersionInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/settingsSave"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_accent"
+            android:text="儲存設定"
+            android:textColor="#FFFFFF" />
     </LinearLayout>
 </ScrollView>

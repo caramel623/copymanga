@@ -7,8 +7,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import android.graphics.BitmapFactory
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import top.fumiama.copymanga.R
@@ -57,9 +59,14 @@ class MangaReaderActivity : Activity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMangaReaderBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
         properties = PropertiesTools(File("$filesDir/settings.properties"))
-        r2l = properties["r2l"] == "true"
+        if (properties["mangaAvoidBars"] == "false") {
+            binding.root.setPadding(0, 0, 0, 0)
+            window.decorView.systemUiVisibility = top.fumiama.copymanga.tool.InsetsTools.immersiveSystemUiFlags()
+        } else {
+            top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
+        }
+        r2l = properties["r2l"] != "false"
         vertical = properties["vertical"] == "true"
         volTurn = properties["volturn"] == "true"
         quality = properties["quality"].toIntOrNull() ?: 1500
@@ -71,9 +78,22 @@ class MangaReaderActivity : Activity() {
         binding.readerPager.offscreenPageLimit = preload
         binding.readerPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
+                if (vertical) return
                 val source = sourceIndexForDisplay(position)
                 if (source != currentPage) {
                     currentPage = source
+                    updateChrome()
+                    saveProgress()
+                }
+            }
+        })
+        binding.readerContinuous.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE || !vertical) return
+                val position = (recyclerView.layoutManager as? LinearLayoutManager)
+                    ?.findFirstVisibleItemPosition() ?: return
+                if (position in 0 until pageCount() && position != currentPage) {
+                    currentPage = position
                     updateChrome()
                     saveProgress()
                 }
@@ -120,10 +140,8 @@ class MangaReaderActivity : Activity() {
             return
         }
         localChapterName = intent.getStringExtra(EXTRA_CHAPTER_NAME).orEmpty()
-        binding.readerPager.adapter = PageAdapter()
-        setPage(intent.getIntExtra(EXTRA_START_PAGE, 0), save = false)
+        bindPages(intent.getIntExtra(EXTRA_START_PAGE, 0))
         binding.readerLoadingBox.visibility = View.GONE
-        updateChrome()
     }
 
     private fun loadChapter(uuid: String, targetPage: Int = 0) {
@@ -143,10 +161,8 @@ class MangaReaderActivity : Activity() {
                         return@onSuccess
                     }
                     currentPage = if (targetPage < 0) pages.lastIndex else targetPage.coerceIn(0, pages.lastIndex)
-                    binding.readerPager.adapter = PageAdapter()
-                    setPage(currentPage, save = false)
+                    bindPages(currentPage)
                     binding.readerLoadingBox.visibility = View.GONE
-                    updateChrome()
                     saveProgress()
                 }.onFailure { showError(it.message ?: "章節載入失敗") }
             }
@@ -159,6 +175,7 @@ class MangaReaderActivity : Activity() {
         binding.readerRetry.visibility = View.GONE
         binding.readerStatus.text = message
         binding.readerPager.visibility = View.INVISIBLE
+        binding.readerContinuous.visibility = View.GONE
     }
 
     private fun showError(message: String) {
@@ -167,13 +184,39 @@ class MangaReaderActivity : Activity() {
         binding.readerStatus.text = message
         binding.readerRetry.visibility = View.VISIBLE
         binding.readerPager.visibility = View.INVISIBLE
+        binding.readerContinuous.visibility = View.GONE
+    }
+
+    private fun bindPages(targetPage: Int) {
+        val count = pageCount()
+        if (count == 0) return
+        if (vertical) {
+            binding.readerPager.visibility = View.GONE
+            binding.readerContinuous.visibility = View.VISIBLE
+            val manager = LinearLayoutManager(this)
+            binding.readerContinuous.layoutManager = manager
+            binding.readerContinuous.adapter = ContinuousAdapter()
+            currentPage = targetPage.coerceIn(0, count - 1)
+            manager.scrollToPositionWithOffset(currentPage, 0)
+            updateChrome()
+        } else {
+            binding.readerContinuous.visibility = View.GONE
+            binding.readerPager.visibility = View.VISIBLE
+            binding.readerPager.adapter = PageAdapter()
+            setPage(targetPage, save = false)
+        }
     }
 
     private fun setPage(sourcePage: Int, save: Boolean = true) {
         val count = pageCount()
         if (count <= 0) return
         currentPage = sourcePage.coerceIn(0, count - 1)
-        binding.readerPager.setCurrentItem(displayIndexForSource(currentPage), false)
+        if (vertical) {
+            (binding.readerContinuous.layoutManager as? LinearLayoutManager)
+                ?.scrollToPositionWithOffset(currentPage, 0)
+        } else {
+            binding.readerPager.setCurrentItem(displayIndexForSource(currentPage), false)
+        }
         updateChrome()
         if (save) saveProgress()
     }
@@ -352,6 +395,60 @@ class MangaReaderActivity : Activity() {
                 }
                 request.into(holder.image)
             }
+        }
+
+        override fun getItemCount(): Int = pageCount()
+    }
+
+    private inner class ContinuousHolder(val image: ScaleImageView) : RecyclerView.ViewHolder(image)
+
+    private inner class ContinuousAdapter : RecyclerView.Adapter<ContinuousHolder>() {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ContinuousHolder {
+            val image = ScaleImageView(this@MangaReaderActivity).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT
+                )
+                adjustViewBounds = true
+                setBackgroundColor(Color.WHITE)
+                contentDescription = "漫畫頁面"
+            }
+            return ContinuousHolder(image)
+        }
+
+        override fun onBindViewHolder(holder: ContinuousHolder, position: Int) {
+            holder.image.onTapRegion = { region -> onReaderTap(region) }
+            holder.image.onImageError = {
+                Toast.makeText(
+                    this@MangaReaderActivity,
+                    "圖片載入錯誤，請嘗試重新載入或降低畫質",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            if (localZip != null) {
+                val entryName = localEntries.getOrNull(position)
+                val bitmap = runCatching {
+                    val zip = localZip ?: return@runCatching null
+                    val entry = zip.getEntry(entryName) ?: return@runCatching null
+                    zip.getInputStream(entry).use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+                holder.image.setImageBitmap(bitmap)
+                return
+            }
+            val url = pages.getOrNull(position).orEmpty()
+            if (url.isBlank()) return
+            val imageUrl = resolution.wrap(url, quality)
+            val manager = Glide.with(this@MangaReaderActivity)
+            var request = manager.load(imageUrl)
+                .diskCacheStrategy(if (useCache) DiskCacheStrategy.AUTOMATIC else DiskCacheStrategy.NONE)
+                .skipMemoryCache(!useCache)
+            repeat(retryCount) {
+                request = request.error(
+                    manager.load(imageUrl)
+                        .diskCacheStrategy(if (useCache) DiskCacheStrategy.AUTOMATIC else DiskCacheStrategy.NONE)
+                        .skipMemoryCache(!useCache)
+                )
+            }
+            request.into(holder.image)
         }
 
         override fun getItemCount(): Int = pageCount()

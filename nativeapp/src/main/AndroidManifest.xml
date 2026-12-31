@@ -33,6 +33,7 @@
         <activity android:name=".activity.MangaDetailActivity" />
         <activity android:name=".activity.MangaReaderActivity" />
         <activity android:name=".activity.MangaSettingsActivity" />
+        <activity android:name=".activity.ReaderSettingsActivity" />
         <activity android:name=".activity.MangaApiTestActivity" />
         <activity android:name=".activity.MangaDownloadActivity" />
         <activity android:name=".activity.MangaLoginActivity" />
