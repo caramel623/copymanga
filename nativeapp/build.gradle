@@ -9,8 +9,8 @@ android {
         applicationId "top.fumiama.copymanga"
         minSdkVersion 23
         targetSdkVersion 36
-        versionCode 2026123101
-        versionName '3.0.0'
+        versionCode 2027010101
+        versionName '3.1.0'
         resConfigs "zh", "zh-rCN"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -2,7 +2,7 @@
 
 拷貝WEB 是以 Android WebView 包裝漫畫網站並提供原生閱讀與下載功能的 Android 應用程式。舊版 `:app` 目前版本為 `2.3.13-web`，最低支援 Android 6.0（API 23），保留作資料匯出與參考。
 
-新版原生 App 模組 `:nativeapp`（App 名稱 `Copy漫畫`，applicationId `top.fumiama.copymanga`，已發佈版本 `3.0.0`，版本代碼 `2026123101`，沿用同一把簽章金鑰）可與舊版並存；建置指令為 `.\gradlew.bat :nativeapp:assembleRelease`。
+新版原生 App 模組 `:nativeapp`（App 名稱 `Copy漫畫`，applicationId `top.fumiama.copymanga`，已發佈版本 `3.1.0`，版本代碼 `2027010101`，沿用同一把簽章金鑰）可與舊版並存；建置指令為 `.\gradlew.bat :nativeapp:assembleRelease`。
 
 > 本儲存庫為 `fumiama/webreader` 的 fork，**供個人使用**：預設搭配 `mangacopy.com`（漫畫）與 `api.copy3000.com`（輕小說 API），簽章使用本地 `debug.keystore`（見下方簽章說明），未發布至 Play Store。
 
