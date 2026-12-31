@@ -213,6 +213,7 @@ class MangaDetailActivity : Activity() {
                 .putExtra(MangaReaderActivity.EXTRA_CHAPTER_UUID, chapterUuid)
                 .putExtra(MangaReaderActivity.EXTRA_COMIC_NAME, comic.name)
                 .putExtra(MangaReaderActivity.EXTRA_COVER, comic.cover)
+                .putExtra(MangaReaderActivity.EXTRA_COMIC_UPDATED, comic.datetimeUpdated)
                 .putExtra(MangaReaderActivity.EXTRA_START_PAGE, startPage)
         )
     }

@@ -29,6 +29,7 @@ class MangaReaderActivity : Activity() {
     private val pathWord by lazy { intent.getStringExtra(EXTRA_PATH_WORD).orEmpty() }
     private val comicName by lazy { intent.getStringExtra(EXTRA_COMIC_NAME).orEmpty() }
     private val cover by lazy { intent.getStringExtra(EXTRA_COVER).orEmpty() }
+    private val comicUpdatedAt by lazy { intent.getStringExtra(EXTRA_COMIC_UPDATED).orEmpty() }
     private lateinit var properties: PropertiesTools
     private val resolution = Resolution(Regex("c\\d+x\\."))
 
@@ -263,7 +264,8 @@ class MangaReaderActivity : Activity() {
                     chapterName = current.name,
                     page = currentPage,
                     totalPages = pages.size,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = System.currentTimeMillis(),
+                    comicUpdatedAt = comicUpdatedAt
                 )
             )
         }
@@ -363,5 +365,6 @@ class MangaReaderActivity : Activity() {
         const val EXTRA_START_PAGE = "start_page"
         const val EXTRA_ZIP_PATH = "zip_path"
         const val EXTRA_CHAPTER_NAME = "chapter_name"
+        const val EXTRA_COMIC_UPDATED = "comic_updated_at"
     }
 }

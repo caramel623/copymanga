@@ -169,6 +169,34 @@ class MangaApiClient(private val context: Context) {
         return MangaModels.parseChapterDetail(results)
     }
 
+    fun novelBooks(ordering: String, limit: Int = 20, offset: Int = 0): List<NovelDiscoveryBook> {
+        val results = getResults(
+            "/api/v3/books",
+            params = mapOf(
+                "limit" to limit.toString(),
+                "offset" to offset.toString(),
+                "ordering" to ordering,
+                "platform" to "3"
+            ),
+            cacheTtlMs = 10 * 60 * 1000L
+        )
+        return MangaModels.parseNovelBooks(results)
+    }
+
+    fun searchNovels(query: String, limit: Int = 20, offset: Int = 0): List<NovelDiscoveryBook> {
+        val results = getResults(
+            "/api/v3/search/books",
+            params = mapOf(
+                "limit" to limit.toString(),
+                "offset" to offset.toString(),
+                "q" to query,
+                "platform" to "3"
+            ),
+            cacheTtlMs = 10 * 60 * 1000L
+        )
+        return MangaModels.parseNovelBooks(results)
+    }
+
     fun bookshelf(limit: Int = 50, offset: Int = 0): List<MangaComic> {
         val results = getResults(
             "/api/v3/member/collect/comics",

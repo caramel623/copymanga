@@ -13,7 +13,19 @@ data class MangaComic(
     val status: String,
     val themes: List<String>,
     val brief: String,
-    val lastChapterName: String
+    val lastChapterName: String,
+    val datetimeUpdated: String = ""
+)
+
+data class NovelDiscoveryBook(
+    val uuid: String,
+    val pathWord: String,
+    val name: String,
+    val cover: String,
+    val author: String,
+    val brief: String,
+    val popular: Int,
+    val datetimeUpdated: String
 )
 
 data class MangaGroup(val name: String, val pathWord: String, val count: Int)
@@ -54,8 +66,31 @@ object MangaModels {
                 .filter { it.isNotBlank() }
         }.orEmpty(),
         brief = obj.optString("brief"),
-        lastChapterName = obj.optJSONObject("last_chapter")?.optString("name").orEmpty()
+        lastChapterName = obj.optJSONObject("last_chapter")?.optString("name").orEmpty(),
+        datetimeUpdated = obj.optString("datetime_updated")
     )
+
+    fun parseNovelBooks(results: JSONObject): List<NovelDiscoveryBook> {
+        val list = results.optJSONArray("list") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val pathWord = item.optString("path_word")
+            if (pathWord.isBlank()) return@mapNotNull null
+            NovelDiscoveryBook(
+                uuid = item.optString("uuid"),
+                pathWord = pathWord,
+                name = item.optString("name"),
+                cover = item.optString("cover"),
+                author = item.optJSONArray("author")?.let { array ->
+                    (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name") }
+                        .filter { it.isNotBlank() }.joinToString("、")
+                }.orEmpty(),
+                brief = item.optString("brief"),
+                popular = item.optInt("popular"),
+                datetimeUpdated = item.optString("datetime_updated")
+            )
+        }
+    }
 
     fun parseComicDetail(results: JSONObject): MangaComicDetail {
         val comicObj = results.optJSONObject("comic") ?: JSONObject()

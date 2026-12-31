@@ -13,7 +13,8 @@ data class MangaReadingRecord(
     val chapterName: String,
     val page: Int,
     val totalPages: Int,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val comicUpdatedAt: String = ""
 )
 
 class MangaReadingStore(private val file: File) {
@@ -34,7 +35,8 @@ class MangaReadingStore(private val file: File) {
                     chapterName = item.optString("chapterName"),
                     page = item.optInt("page"),
                     totalPages = item.optInt("totalPages"),
-                    updatedAt = item.optLong("updatedAt")
+                    updatedAt = item.optLong("updatedAt"),
+                    comicUpdatedAt = item.optString("comicUpdatedAt")
                 )
             }.filter { it.pathWord.isNotBlank() && it.chapterUuid.isNotBlank() }
                 .sortedByDescending { it.updatedAt }
@@ -62,6 +64,7 @@ class MangaReadingStore(private val file: File) {
                 put("page", item.page)
                 put("totalPages", item.totalPages)
                 put("updatedAt", item.updatedAt)
+                put("comicUpdatedAt", item.comicUpdatedAt)
             })
         }
         file.parentFile?.mkdirs()

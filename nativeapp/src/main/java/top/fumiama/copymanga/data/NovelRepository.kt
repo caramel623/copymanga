@@ -2,7 +2,7 @@ package top.fumiama.copymanga.data
 
 import android.content.Context
 import org.json.JSONObject
-import top.fumiama.copymanga.tool.NovelConfig
+import top.fumiama.copymanga.manga.MangaApiClient
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -11,10 +11,14 @@ data class NovelVolume(val id: String, val name: String, val previousId: String?
 data class NovelContent(val book: NovelBook, val volume: NovelVolume, val address: String, val encoding: String)
 
 class NovelRepository(private val context: Context) {
-    private val base get() = NovelConfig.get(context).trimEnd('/')
+    private val api by lazy { MangaApiClient(context) }
 
     fun loadBook(slug: String): NovelBook {
-        val result = getJson("$base/api/v3/book/${encodePath(slug)}").getJSONObject("results")
+        val result = api.getResults(
+            "/api/v3/book/${encodePath(slug)}",
+            params = mapOf("platform" to "3"),
+            cacheTtlMs = 30 * 60 * 1000L
+        )
         val book = result.getJSONObject("book")
         val authors = book.optJSONArray("author")
         return NovelBook(
@@ -23,15 +27,17 @@ class NovelRepository(private val context: Context) {
             authors?.optJSONObject(0)?.optString("name").orEmpty(),
             book.optString("brief"),
             book.optString("datetime_updated"),
-            book.optString("cover").takeUnless { it == "null" }.orEmpty().let {
-                if (it.isBlank()) "" else URL(URL(base), it).toString()
-            }
+            resolveUrl(book.optString("cover").takeUnless { it == "null" }.orEmpty())
         )
     }
 
     fun loadVolumes(slug: String): List<NovelVolume> {
-        val list = getJson("$base/api/v3/book/${encodePath(slug)}/volumes")
-            .getJSONObject("results").getJSONArray("list")
+        val results = api.getResults(
+            "/api/v3/book/${encodePath(slug)}/volumes",
+            params = mapOf("platform" to "3"),
+            cacheTtlMs = 30 * 60 * 1000L
+        )
+        val list = results.getJSONArray("list")
         return (0 until list.length()).map { index ->
             val item = list.getJSONObject(index)
             NovelVolume(
@@ -43,8 +49,11 @@ class NovelRepository(private val context: Context) {
     }
 
     fun loadVolume(slug: String, volumeId: String): NovelContent {
-        val result = getJson("$base/api/v3/book/${encodePath(slug)}/volume/${encodePath(volumeId)}")
-            .getJSONObject("results")
+        val result = api.getResults(
+            "/api/v3/book/${encodePath(slug)}/volume/${encodePath(volumeId)}",
+            params = mapOf("platform" to "3"),
+            cacheTtlMs = 10 * 60 * 1000L
+        )
         val bookJson = result.getJSONObject("book")
         val volumeJson = result.getJSONObject("volume")
         return NovelContent(
@@ -54,7 +63,8 @@ class NovelRepository(private val context: Context) {
                 volumeJson.optString("prev").takeIf { it.isNotBlank() && it != "null" },
                 volumeJson.optString("next").takeIf { it.isNotBlank() && it != "null" }
             ),
-            volumeJson.getString("txt_addr"), volumeJson.optString("txt_encoding", "UTF-8")
+            volumeJson.getString("txt_addr"),
+            volumeJson.optString("txt_encoding", "UTF-8")
         )
     }
 
@@ -66,16 +76,9 @@ class NovelRepository(private val context: Context) {
         return contentType to bytes.toString(charset(encoding.ifBlank { "UTF-8" }))
     }
 
-    private fun getJson(url: String): JSONObject {
-        val connection = open(url)
-        val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val status = connection.responseCode
-        connection.disconnect()
-        if (status !in 200..299) error("API HTTP $status")
-        val json = JSONObject(body)
-        if (json.optInt("code", 200) != 200) error(json.optString("message", "API error"))
-        return json
-    }
+    private fun resolveUrl(value: String): String =
+        if (value.isBlank() || value.startsWith("http://") || value.startsWith("https://")) value
+        else runCatching { URL(URL("https://api.copy202602.com/"), value).toString() }.getOrDefault(value)
 
     private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000

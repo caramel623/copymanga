@@ -31,7 +31,7 @@ class MangaHomeActivity : Activity() {
         top.fumiama.copymanga.tool.InsetsTools.applySystemBars(binding.root)
         binding.homeRetry.setOnClickListener { loadHome(force = true) }
         binding.navHome.setOnClickListener { binding.homeScroll.smoothScrollTo(0, 0) }
-        binding.navNovel.setOnClickListener { startActivity(Intent(this, NovelLibraryActivity::class.java)) }
+        binding.navNovel.setOnClickListener { startActivity(Intent(this, NovelHomeActivity::class.java)) }
         binding.navSearch.setOnClickListener { startActivity(Intent(this, MangaSearchActivity::class.java)) }
         binding.navShelf.setOnClickListener {
             startActivity(Intent(this, MangaLibraryActivity::class.java))
@@ -98,11 +98,11 @@ class MangaHomeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         header.addView(TextView(this).apply {
-            text = "查看全部 ›"
+            text = "更多 ›"
             textSize = 13f
             setTextColor(getColor(R.color.accent))
             setPadding(dp(8), dp(6), 0, dp(6))
-            setOnClickListener { startActivity(Intent(this@MangaHomeActivity, NovelLibraryActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@MangaHomeActivity, NovelHomeActivity::class.java)) }
         })
         container.addView(header)
         val shelf = top.fumiama.copymanga.tool.NovelShelfStore(this).list()

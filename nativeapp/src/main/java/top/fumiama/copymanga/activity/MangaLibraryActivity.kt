@@ -16,19 +16,29 @@ import top.fumiama.copymanga.manga.MangaComic
 import top.fumiama.copymanga.tool.InsetsTools
 import top.fumiama.copymanga.tool.MangaReadingRecord
 import top.fumiama.copymanga.tool.MangaReadingStore
+import top.fumiama.copymanga.tool.PropertiesTools
+import java.io.File
 
 class MangaLibraryActivity : Activity() {
     private lateinit var binding: ActivityMangaLibraryBinding
     private val api by lazy { MangaApiClient(this) }
     private val readingStore by lazy { MangaReadingStore(this) }
+    private lateinit var properties: PropertiesTools
     private var onlineLoaded = false
+    private var onlineComics: List<MangaComic> = emptyList()
+    private var sortByUpdated = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMangaLibraryBinding.inflate(layoutInflater)
         setContentView(binding.root)
         InsetsTools.applySystemBars(binding.root)
+        properties = PropertiesTools(File("$filesDir/settings.properties"))
+        sortByUpdated = properties["mangaShelfSort"] == "updated"
         binding.libraryBack.setOnClickListener { finish() }
+        binding.librarySortRead.setOnClickListener { setSort(false) }
+        binding.librarySortUpdated.setOnClickListener { setSort(true) }
+        styleSort()
         loadHistory()
         loadOnline(force = false)
     }
@@ -38,29 +48,73 @@ class MangaLibraryActivity : Activity() {
         loadHistory()
     }
 
+    private fun setSort(updated: Boolean) {
+        if (sortByUpdated == updated) return
+        sortByUpdated = updated
+        properties["mangaShelfSort"] = if (updated) "updated" else "read"
+        styleSort()
+        loadHistory()
+        renderOnline()
+    }
+
+    private fun styleSort() {
+        fun style(view: TextView, selected: Boolean) {
+            view.setBackgroundResource(if (selected) R.drawable.bg_accent else R.drawable.bg_surface)
+            view.setTextColor(getColor(if (selected) android.R.color.white else R.color.text))
+        }
+        style(binding.librarySortRead, !sortByUpdated)
+        style(binding.librarySortUpdated, sortByUpdated)
+    }
+
     private fun loadHistory() {
-        val records = readingStore.list()
+        val records = readingStore.list().let { list ->
+            if (sortByUpdated) list.sortedWith(compareByDescending<MangaReadingRecord> { it.comicUpdatedAt }.thenByDescending { it.updatedAt })
+            else list.sortedByDescending { it.updatedAt }
+        }
         binding.libraryHistory.removeAllViews()
         binding.libraryHistoryStatus.text = if (records.isEmpty()) "尚無閱讀紀錄" else "共 ${records.size} 本"
-        records.forEach { record -> binding.libraryHistory.addView(historyRow(record)) }
+        if (records.isNotEmpty()) binding.libraryHistory.addView(buildGrid(records) { record -> historyCard(record) })
+    }
+
+    private fun historyCard(record: MangaReadingRecord): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        isClickable = true
+        setOnClickListener {
+            startActivity(
+                Intent(this@MangaLibraryActivity, MangaReaderActivity::class.java)
+                    .putExtra(MangaReaderActivity.EXTRA_PATH_WORD, record.pathWord)
+                    .putExtra(MangaReaderActivity.EXTRA_CHAPTER_UUID, record.chapterUuid)
+                    .putExtra(MangaReaderActivity.EXTRA_COMIC_NAME, record.comicName)
+                    .putExtra(MangaReaderActivity.EXTRA_COVER, record.cover)
+                    .putExtra(MangaReaderActivity.EXTRA_COMIC_UPDATED, record.comicUpdatedAt)
+                    .putExtra(MangaReaderActivity.EXTRA_START_PAGE, record.page)
+            )
+        }
+        addView(coverView(record.cover, "〈${record.comicName}〉封面"))
+        addView(titleView(record.comicName))
+        addView(subView("${record.chapterName}・${record.page + 1}/${record.totalPages.coerceAtLeast(1)} 頁"))
     }
 
     private fun loadOnline(force: Boolean) {
-        binding.libraryOnline.removeAllViews()
         if (!api.isLoggedIn()) {
-            binding.libraryOnlineStatus.text = "登入後顯示線上收藏"
+            onlineLoaded = false
+            onlineComics = emptyList()
+            renderOnline()
             return
         }
-        if (onlineLoaded && !force) return
+        if (onlineLoaded && !force) {
+            renderOnline()
+            return
+        }
         binding.libraryOnlineStatus.text = "載入線上書架中…"
         Thread {
             val result = runCatching { api.bookshelf() }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                result.onSuccess { comics ->
+                result.onSuccess {
                     onlineLoaded = true
-                    binding.libraryOnlineStatus.text = if (comics.isEmpty()) "線上書架是空的" else "共 ${comics.size} 本"
-                    comics.forEach { binding.libraryOnline.addView(onlineRow(it)) }
+                    onlineComics = it
+                    renderOnline()
                 }.onFailure {
                     binding.libraryOnlineStatus.text = "線上書架載入失敗：${it.message ?: "未知錯誤"}"
                 }
@@ -68,64 +122,66 @@ class MangaLibraryActivity : Activity() {
         }.start()
     }
 
-    private fun historyRow(record: MangaReadingRecord): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            isClickable = true
-            setOnClickListener {
-                startActivity(
-                    Intent(this@MangaLibraryActivity, MangaReaderActivity::class.java)
-                        .putExtra(MangaReaderActivity.EXTRA_PATH_WORD, record.pathWord)
-                        .putExtra(MangaReaderActivity.EXTRA_CHAPTER_UUID, record.chapterUuid)
-                        .putExtra(MangaReaderActivity.EXTRA_COMIC_NAME, record.comicName)
-                        .putExtra(MangaReaderActivity.EXTRA_COVER, record.cover)
-                        .putExtra(MangaReaderActivity.EXTRA_START_PAGE, record.page)
-                )
-            }
+    private fun renderOnline() {
+        binding.libraryOnline.removeAllViews()
+        if (!api.isLoggedIn()) {
+            binding.libraryOnlineStatus.text = "登入後顯示線上收藏"
+            return
         }
-        row.addView(coverView(record.cover, "〈${record.comicName}〉封面"))
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            }
+        if (onlineComics.isEmpty()) {
+            if (onlineLoaded) binding.libraryOnlineStatus.text = "線上書架是空的"
+            return
         }
-        info.addView(titleView(record.comicName))
-        info.addView(subView("${record.chapterName}・第 ${record.page + 1}/${record.totalPages.coerceAtLeast(1)} 頁"))
-        row.addView(info)
-        return row
+        val comics = if (sortByUpdated) {
+            onlineComics.sortedByDescending { it.datetimeUpdated }
+        } else {
+            onlineComics.sortedByDescending { readingStore.find(it.pathWord)?.updatedAt ?: 0L }
+        }
+        binding.libraryOnlineStatus.text = "共 ${comics.size} 本"
+        binding.libraryOnline.addView(buildGrid(comics) { comic -> onlineCard(comic) })
     }
 
-    private fun onlineRow(comic: MangaComic): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            isClickable = true
-            setOnClickListener {
-                startActivity(
-                    Intent(this@MangaLibraryActivity, MangaDetailActivity::class.java)
-                        .putExtra(MangaDetailActivity.EXTRA_PATH_WORD, comic.pathWord)
-                )
-            }
+    private fun onlineCard(comic: MangaComic): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        isClickable = true
+        setOnClickListener {
+            startActivity(
+                Intent(this@MangaLibraryActivity, MangaDetailActivity::class.java)
+                    .putExtra(MangaDetailActivity.EXTRA_PATH_WORD, comic.pathWord)
+            )
         }
-        row.addView(coverView(comic.cover, "〈${comic.name}〉封面"))
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
+        addView(coverView(comic.cover, "〈${comic.name}〉封面"))
+        addView(titleView(comic.name))
+        addView(subView(comic.author))
+    }
+
+    private fun <T> buildGrid(records: List<T>, card: (T) -> LinearLayout): LinearLayout {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val columns = (resources.displayMetrics.widthPixels / dp(122)).coerceAtLeast(2)
+        records.chunked(columns).forEach { rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
             }
+            rowItems.forEach { item ->
+                val view = card(item)
+                view.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(10)
+                }
+                row.addView(view)
+            }
+            for (i in rowItems.size until columns) {
+                row.addView(android.widget.Space(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = dp(10) })
+            }
+            root.addView(row)
         }
-        info.addView(titleView(comic.name))
-        info.addView(subView(comic.author))
-        row.addView(info)
-        return row
+        return root
     }
 
     private fun coverView(url: String, description: String): ImageView = ImageView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(60), dp(80))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150))
         scaleType = ImageView.ScaleType.CENTER_CROP
         setBackgroundResource(R.drawable.bg_cover)
         clipToOutline = true
@@ -135,20 +191,21 @@ class MangaLibraryActivity : Activity() {
 
     private fun titleView(text: String): TextView = TextView(this).apply {
         this.text = text
-        textSize = 15f
+        textSize = 14f
         setTextColor(getColor(R.color.text))
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
+        setPadding(0, dp(6), 0, 0)
     }
 
     private fun subView(text: String): TextView = TextView(this).apply {
         this.text = text
-        textSize = 13f
+        textSize = 12f
         setTextColor(getColor(R.color.muted))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setPadding(0, dp(4), 0, 0)
+        setPadding(0, dp(2), 0, 0)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
