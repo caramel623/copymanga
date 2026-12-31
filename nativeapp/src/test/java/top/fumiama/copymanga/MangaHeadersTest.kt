@@ -59,11 +59,36 @@ class MangaHeadersTest {
     }
 
     @Test
+    fun generatedDeviceMatchesObservedFormat() {
+        val device = MangaIdentityStore.generateDevice()
+        assertTrue(device.matches(Regex("[A-Z]{2}\\d[A-Z]\\.\\d{6}\\.\\d{3}")))
+        assertNotEquals(device, MangaIdentityStore.generateDevice())
+    }
+
+    @Test
+    fun validatorsRejectLegacyGenericValues() {
+        assertFalse(MangaIdentityStore.isValidDevice("device1234567890"))
+        assertFalse(MangaIdentityStore.isValidDeviceInfo("Android-generic"))
+        assertTrue(MangaIdentityStore.isValidDeviceInfo("1234567V-1234"))
+        assertTrue(MangaIdentityStore.isValidPseudoId("abcdef0123456789"))
+    }
+
+    @Test
+    fun blockedKeysDeduplicateAndKeepNewest30() {
+        var list = emptyList<String>()
+        for (i in 1..31) list = MangaIdentityStore.addBlockedKey(list, "k$i")
+        assertEquals(30, list.size)
+        assertEquals("k2", list.first())
+        assertEquals("k31", list.last())
+        assertEquals(list, MangaIdentityStore.addBlockedKey(list, "k31"))
+    }
+
+    @Test
     fun traditionalIdentityFormatAndRandomness() {
         val firstDevice = MangaIdentityStore.generateDevice()
         val secondDevice = MangaIdentityStore.generateDevice()
         assertNotEquals(firstDevice, secondDevice)
-        assertTrue(firstDevice.matches(Regex("[0-9A-Za-z]{16}")))
+        assertTrue(firstDevice.matches(Regex("[A-Z]{2}\\d[A-Z]\\.\\d{6}\\.\\d{3}")))
         assertTrue(MangaIdentityStore.generateDeviceInfo().matches(Regex("\\d{7}V-\\d{4}")))
         assertTrue(MangaIdentityStore.generatePseudoId().matches(Regex("[0-9A-Za-z]{16}")))
     }

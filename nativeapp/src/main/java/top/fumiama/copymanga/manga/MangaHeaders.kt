@@ -22,13 +22,13 @@ class MangaIdentityStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("manga_identity", Context.MODE_PRIVATE)
 
     fun spoofIdentity(): MangaIdentity {
-        val device = prefs.getString("device", null)?.takeIf { it.isNotBlank() } ?: generateDevice().also {
+        val device = prefs.getString("device", null)?.takeIf { isValidDevice(it) } ?: generateDevice().also {
             prefs.edit().putString("device", it).apply()
         }
-        val deviceInfo = prefs.getString("device_info", null)?.takeIf { it.isNotBlank() } ?: "Android-generic".also {
+        val deviceInfo = prefs.getString("device_info", null)?.takeIf { isValidDeviceInfo(it) } ?: generateDeviceInfo().also {
             prefs.edit().putString("device_info", it).apply()
         }
-        val pseudoid = prefs.getString("pseudoid", null)?.takeIf { it.isNotBlank() } ?: generatePseudoId().also {
+        val pseudoid = prefs.getString("pseudoid", null)?.takeIf { isValidPseudoId(it) } ?: generatePseudoId().also {
             prefs.edit().putString("pseudoid", it).apply()
         }
         return MangaIdentity(device, deviceInfo, pseudoid)
@@ -40,13 +40,68 @@ class MangaIdentityStore(context: Context) {
         pseudoid = generatePseudoId()
     )
 
-    companion object {
-        private const val ALPHANUM = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    fun rotateSpoofIdentity(): MangaIdentity {
+        val old = spoofIdentity()
+        val blocked = addBlockedKey(loadBlockedKeys(), encodeBlockedKey(old))
+        var next = freshIdentity()
+        var guard = 0
+        while (blocked.contains(encodeBlockedKey(next)) && guard++ < 10) next = freshIdentity()
+        prefs.edit()
+            .putString(KEY_BLOCKED, blocked.joinToString("\n"))
+            .putString("device", next.device)
+            .putString("device_info", next.deviceInfo)
+            .putString("pseudoid", next.pseudoid)
+            .apply()
+        return next
+    }
 
-        fun generateDevice(): String = randomString(16)
+    fun resetIdentity() {
+        prefs.edit()
+            .remove("device")
+            .remove("device_info")
+            .remove("pseudoid")
+            .remove(KEY_BLOCKED)
+            .apply()
+    }
+
+    private fun freshIdentity(): MangaIdentity =
+        MangaIdentity(generateDevice(), generateDeviceInfo(), generatePseudoId())
+
+    private fun loadBlockedKeys(): List<String> =
+        prefs.getString(KEY_BLOCKED, "").orEmpty().split('\n').filter { it.isNotBlank() }
+
+    companion object {
+        private const val KEY_BLOCKED = "blocked_identities"
+        private const val ALPHANUM = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        private val DEVICE_REGEX = Regex("[A-Z]{2}\\d[A-Z]\\.\\d{6}\\.\\d{3}")
+        private val DEVICE_INFO_REGEX = Regex("\\d{7}V-\\d{4}")
+        private val PSEUDO_ID_REGEX = Regex("[0-9A-Za-z]{16}")
+
+        fun isValidDevice(value: String): Boolean = DEVICE_REGEX.matches(value)
+        fun isValidDeviceInfo(value: String): Boolean = DEVICE_INFO_REGEX.matches(value)
+        fun isValidPseudoId(value: String): Boolean = PSEUDO_ID_REGEX.matches(value)
+
+        fun encodeBlockedKey(identity: MangaIdentity): String =
+            "${identity.device}|${identity.deviceInfo}|${identity.pseudoid}"
+
+        fun addBlockedKey(existing: List<String>, key: String, max: Int = 30): List<String> {
+            if (key.isBlank()) return existing
+            val merged = existing.filter { it.isNotBlank() && it != key } + key
+            return if (merged.size > max) merged.takeLast(max) else merged
+        }
+
+        fun generateDevice(): String {
+            fun letter(): Char = 'A' + Random.nextInt(26)
+            fun digit(): Char = '0' + Random.nextInt(10)
+            fun digits(count: Int): String = (0 until count).joinToString("") { digit().toString() }
+            return "${letter()}${letter()}${digit()}${letter()}.${digits(6)}.${digits(3)}"
+        }
+
         fun generatePseudoId(): String = randomString(16)
         fun generateDeviceInfo(): String =
             "${Random.nextInt(1000000, 10000000)}V-${Random.nextInt(1000, 10000)}"
+
+        private fun generatePseudoid(): String = randomString(16)
 
         private fun randomString(length: Int): String =
             (0 until length).map { ALPHANUM[Random.nextInt(ALPHANUM.length)] }.joinToString("")
