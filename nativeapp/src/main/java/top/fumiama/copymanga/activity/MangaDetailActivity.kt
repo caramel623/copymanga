@@ -14,6 +14,7 @@ import top.fumiama.copymanga.manga.MangaApiClient
 import top.fumiama.copymanga.manga.MangaChapter
 import top.fumiama.copymanga.manga.MangaComicDetail
 import top.fumiama.copymanga.manga.MangaGroup
+import top.fumiama.copymanga.manga.MangaSorting
 import top.fumiama.copymanga.tool.MangaReadingStore
 
 class MangaDetailActivity : Activity() {
@@ -22,7 +23,8 @@ class MangaDetailActivity : Activity() {
     private val pathWord by lazy { intent.getStringExtra(EXTRA_PATH_WORD).orEmpty() }
     private var detail: MangaComicDetail? = null
     private var selectedGroup = "default"
-    private var chapters: List<MangaChapter> = emptyList()
+    private var rawChapters: List<MangaChapter> = emptyList()
+    private var chapterDescending = true
     private val readingStore by lazy { MangaReadingStore(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,6 +35,9 @@ class MangaDetailActivity : Activity() {
         binding.detailBack.setOnClickListener { finish() }
         binding.detailRetry.setOnClickListener { loadDetail() }
         binding.detailContinue.setOnClickListener { openContinue() }
+        binding.detailChapterSortDesc.setOnClickListener { setChapterSort(true) }
+        binding.detailChapterSortAsc.setOnClickListener { setChapterSort(false) }
+        styleChapterSortButtons()
         binding.detailDownload.setOnClickListener {
             val group = detail?.groups?.firstOrNull { it.pathWord == selectedGroup }
             startActivity(
@@ -53,9 +58,23 @@ class MangaDetailActivity : Activity() {
     override fun onResume() {
         super.onResume()
         updateContinueButton()
+        if (rawChapters.isNotEmpty()) renderChapterList()
+    }
+
+    private fun setChapterSort(descending: Boolean) {
+        if (chapterDescending == descending) return
+        chapterDescending = descending
+        styleChapterSortButtons()
+        renderChapterList()
+    }
+
+    private fun styleChapterSortButtons() {
+        styleChip(binding.detailChapterSortDesc, chapterDescending)
+        styleChip(binding.detailChapterSortAsc, !chapterDescending)
     }
 
     private fun loadDetail() {
+        rawChapters = emptyList()
         binding.detailStatus.visibility = View.VISIBLE
         binding.detailStatus.text = "載入中…"
         binding.detailRetry.visibility = View.GONE
@@ -147,33 +166,54 @@ class MangaDetailActivity : Activity() {
     }
 
     private fun renderChapters(items: List<MangaChapter>) {
-        chapters = items
+        rawChapters = items
         updateContinueButton()
+        renderChapterList()
+    }
+
+    private fun renderChapterList() {
+        val items = MangaSorting.sortChapters(rawChapters, chapterDescending)
         binding.detailChapters.removeAllViews()
         binding.detailChapterStatus.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         if (items.isEmpty()) {
             binding.detailChapterStatus.text = "此分組沒有章節"
             return
         }
+        val reading = readingStore.find(pathWord)
         items.forEach { chapter ->
+            val isCurrent = reading?.chapterUuid == chapter.uuid
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                minimumHeight = dp(48)
+                minimumHeight = dp(56)
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 isClickable = true
-                setOnClickListener { openReader(chapter.uuid, 0) }
+                if (isCurrent) setBackgroundResource(R.drawable.bg_highlight)
+                setOnClickListener {
+                    openReader(chapter.uuid, if (isCurrent) reading?.page ?: 0 else 0)
+                }
             }
             row.addView(TextView(this).apply {
                 text = chapter.name
                 textSize = 14f
-                setTextColor(getColor(R.color.text))
+                setTextColor(getColor(if (isCurrent) R.color.accent else R.color.text))
+                if (isCurrent) typeface = android.graphics.Typeface.DEFAULT_BOLD
             })
             if (chapter.datetimeCreated.isNotBlank()) {
                 row.addView(TextView(this).apply {
                     text = chapter.datetimeCreated
                     textSize = 12f
                     setTextColor(getColor(R.color.muted))
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            if (isCurrent && reading != null) {
+                val total = reading.totalPages.coerceAtLeast(1)
+                val progress = "${reading.page + 1}/$total"
+                row.addView(TextView(this).apply {
+                    text = "上次閱讀・第 $progress 頁"
+                    textSize = 12f
+                    setTextColor(getColor(R.color.accent))
                     setPadding(0, dp(2), 0, 0)
                 })
             }
@@ -190,7 +230,7 @@ class MangaDetailActivity : Activity() {
         val reading = readingStore.find(pathWord)
         binding.detailContinue.text = when {
             reading != null -> "續看 ${reading.chapterName}"
-            chapters.isNotEmpty() -> "開始閱讀"
+            rawChapters.isNotEmpty() -> "開始閱讀"
             else -> "開始閱讀"
         }
     }
@@ -200,7 +240,7 @@ class MangaDetailActivity : Activity() {
         if (reading != null) {
             openReader(reading.chapterUuid, reading.page)
         } else {
-            val first = chapters.firstOrNull() ?: return
+            val first = MangaSorting.sortChapters(rawChapters, descending = false).firstOrNull() ?: return
             openReader(first.uuid, 0)
         }
     }
