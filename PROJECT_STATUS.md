@@ -83,7 +83,9 @@
 
 ## 最近正在處理的工作
 
-`2.3.13-web` 已於 2026-12-31 發行：設定新增「匯出所有資料」，輸出明文 `.cmbackup`（JSON）供新版 `Copy漫畫` 遷移使用，包含帳號密碼、網站登入 Token、可攜設定、小說收藏／閱讀紀錄／書籤、下載紀錄與可取得的漫畫導覽狀態；匯出前會顯示明文警告。下一步依 `2026-12-31-native-manga-ui-design.md` 建立 `:nativeapp`（`Copy漫畫`）。
+`Copy漫畫 3.0.0` 已於 2026-12-31 發佈（新版原生 App，applicationId `top.fumiama.copymanga`，可與舊版 `2.3.13-web` 並存；版號不再使用 `-web` 後綴）：以 API 直接讀取漫畫與輕小說，支援舊版 `.cmbackup` 匯入、原生閱讀器（縮放／上下左右／音量鍵／離線 ZIP）、查詢更多列表、書架網格與閱讀時間／更新時間排序、完整設定頁與閱讀器設定、漫畫上下連續閱讀、、章節下載與續傳 checkpoint、圓形登入 Token、本地書架與線上收藏、小說探索首頁與完整小說閱讀／EPUB 功能；採簡約亮色系並套用系統列安全內距。已實機驗證首頁、更多列表與實際備份匯入，APK 與舊版共用簽章。
+
+舊版 `2.3.13-web` 已於 2026-12-31 發行：設定新增「匯出所有資料」，輸出明文 `.cmbackup`（JSON）供新版 `Copy漫畫` 遷移使用，包含帳號密碼、網站登入 Token、可攜設定、小說收藏／閱讀紀錄／書籤、下載紀錄與可取得的漫畫導覽狀態；匯出前會顯示明文警告。下一步依 `2026-12-31-native-manga-ui-design.md` 建立 `:nativeapp`（`Copy漫畫`）。
 
 新版原生 App `:nativeapp`（`Copy漫畫 3.0.0`，applicationId `top.fumiama.copymanga`）已完成 P0–P4 主要功能：API 核心與簽章、舊版 `.cmbackup` 匯入、原生首頁／搜尋／詳情／章節列表、原生閱讀器與閱讀進度、API 測試面板與網路模式設定、API 章節下載（前景服務／checkpoint／ZIP 離線閱讀）、原生登入／Token、本地書架／線上收藏、小說書架／詳情／閱讀器／EPUB 功能移植。已用 MOMOBOOK 上實際匯出的 `.cmbackup` 在裝置測試完成匯入驗證；呈現簡約亮色系並套用系統列安全內距。舊版 `:app` 與新版 `:nativeapp` 共用同一把簽章金鑰。
 
@@ -117,6 +119,7 @@
 
 ## 最近測試結果
 
+- 2026-12-31 `Copy漫畫 3.0.0`（`top.fumiama.copymanga`，versionCode `2026123101`）實機（XQ-DC72 Android 17、MOMOBOOK Android 11）驗證首頁、更多列表（推薦共 1500 本、已載入 20 本）、實際舊版備份匯入與小說詳情；Release APK 簽章 MD5 與舊版同為 `68c68c8045e1dfafb99907eb96836b4d`。
 - 2026-12-31 `:nativeapp:testDebugUnitTest`：成功，19 項測試通過（簽章、標頭、210 解析、模型、快取、備份合併、閱讀歷史、下載 checkpoint）。
 - 2026-12-31 `:nativeapp:connectedDebugAndroidTest`：在 MOMOBOOK 以實際匯出的 `copymanga_backup_20261231_155952.cmbackup` 驗證匯入成功（帳號密碼、小說 186 本收藏、52 筆閱讀紀錄、書籤與設定）。
 - 2026-12-31 `:nativeapp:assembleRelease`：成功（含 R8/minify）；`Copy漫畫 3.0.0` release APK 已建置並安裝到 MOMOBOOK／XQ-DC72。
