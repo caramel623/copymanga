@@ -126,15 +126,33 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <Button
-                    android:id="@+id/detailContinue"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:background="@drawable/bg_accent"
-                    android:text="開始閱讀"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/detailContinue"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_accent"
+                        android:text="開始閱讀"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <Button
+                        android:id="@+id/detailDownload"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_surface"
+                        android:text="下載章節"
+                        android:textColor="@color/text"
+                        android:textSize="15sp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/detailBrief"

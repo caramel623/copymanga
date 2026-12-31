@@ -15,6 +15,11 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <service
+            android:name=".service.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="true" />
         <activity
             android:name=".activity.MangaHomeActivity"
             android:exported="true">
@@ -28,5 +33,6 @@
         <activity android:name=".activity.MangaReaderActivity" />
         <activity android:name=".activity.MangaSettingsActivity" />
         <activity android:name=".activity.MangaApiTestActivity" />
+        <activity android:name=".activity.MangaDownloadActivity" />
     </application>
 </manifest>

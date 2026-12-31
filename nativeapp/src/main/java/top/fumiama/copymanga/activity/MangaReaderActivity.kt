@@ -46,6 +46,11 @@ class MangaReaderActivity : Activity() {
     private var requestedUuid = ""
     private var loadToken = 0
     private var barsVisible = false
+    private var localZip: java.util.zip.ZipFile? = null
+    private var localEntries: List<String> = emptyList()
+    private var localChapterName = ""
+
+    private fun pageCount(): Int = if (localZip != null) localEntries.size else pages.size
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,12 +83,46 @@ class MangaReaderActivity : Activity() {
         binding.readerPrevChapter.setOnClickListener { openAdjacent(chapter?.prev, true) }
         binding.readerNextChapter.setOnClickListener { openAdjacent(chapter?.next, false) }
 
+        val zipPath = intent.getStringExtra(EXTRA_ZIP_PATH).orEmpty()
+        if (zipPath.isNotBlank()) {
+            openLocalZip(zipPath)
+            return
+        }
         requestedUuid = normalizeUuid(intent.getStringExtra(EXTRA_CHAPTER_UUID))
         if (pathWord.isBlank() || requestedUuid.isBlank()) {
             showError("缺少章節資訊")
             return
         }
         loadChapter(requestedUuid, intent.getIntExtra(EXTRA_START_PAGE, 0))
+    }
+
+    private fun openLocalZip(zipPath: String) {
+        val file = File(zipPath)
+        if (!file.isFile) {
+            showError("找不到本地下載檔案")
+            return
+        }
+        runCatching {
+            localZip?.close()
+            localZip = java.util.zip.ZipFile(file)
+            localEntries = localZip!!.entries().asSequence()
+                .filter { !it.isDirectory }
+                .map { it.name }
+                .sorted()
+                .toList()
+        }.onFailure {
+            showError("讀取 ZIP 失敗：${it.message ?: "格式錯誤"}")
+            return
+        }
+        if (localEntries.isEmpty()) {
+            showError("ZIP 內沒有圖片")
+            return
+        }
+        localChapterName = intent.getStringExtra(EXTRA_CHAPTER_NAME).orEmpty()
+        binding.readerPager.adapter = PageAdapter()
+        setPage(intent.getIntExtra(EXTRA_START_PAGE, 0), save = false)
+        binding.readerLoadingBox.visibility = View.GONE
+        updateChrome()
     }
 
     private fun loadChapter(uuid: String, targetPage: Int = 0) {
@@ -130,26 +169,31 @@ class MangaReaderActivity : Activity() {
     }
 
     private fun setPage(sourcePage: Int, save: Boolean = true) {
-        if (pages.isEmpty()) return
-        currentPage = sourcePage.coerceIn(0, pages.lastIndex)
+        val count = pageCount()
+        if (count <= 0) return
+        currentPage = sourcePage.coerceIn(0, count - 1)
         binding.readerPager.setCurrentItem(displayIndexForSource(currentPage), false)
         updateChrome()
         if (save) saveProgress()
     }
 
-    private fun sourceIndexForDisplay(displayPosition: Int): Int =
-        if (r2l && !vertical) pages.lastIndex - displayPosition else displayPosition
+    private fun sourceIndexForDisplay(displayPosition: Int): Int {
+        val count = pageCount()
+        return if (r2l && !vertical) count - 1 - displayPosition else displayPosition
+    }
 
-    private fun displayIndexForSource(sourcePage: Int): Int =
-        if (r2l && !vertical) pages.lastIndex - sourcePage else sourcePage
+    private fun displayIndexForSource(sourcePage: Int): Int {
+        val count = pageCount()
+        return if (r2l && !vertical) count - 1 - sourcePage else sourcePage
+    }
 
     private fun updateChrome() {
-        val name = chapter?.name.orEmpty()
+        val name = chapter?.name ?: localChapterName
         binding.readerTitle.text = listOf(comicName, name).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "閱讀器" }
         binding.readerChapterName.text = name
-        binding.readerPageInfo.text = if (pages.isEmpty()) "" else "${currentPage + 1}/${pages.size}"
-        styleChapterButton(binding.readerPrevChapter, chapter?.prev != null)
-        styleChapterButton(binding.readerNextChapter, chapter?.next != null)
+        binding.readerPageInfo.text = if (pageCount() == 0) "" else "${currentPage + 1}/${pageCount()}"
+        styleChapterButton(binding.readerPrevChapter, localZip == null && chapter?.prev != null)
+        styleChapterButton(binding.readerNextChapter, localZip == null && chapter?.next != null)
     }
 
     private fun styleChapterButton(view: View, enabled: Boolean) {
@@ -164,17 +208,24 @@ class MangaReaderActivity : Activity() {
     }
 
     private fun movePage(forward: Boolean) {
-        if (pages.isEmpty()) return
+        val count = pageCount()
+        if (count == 0) return
         if (forward) {
-            if (currentPage < pages.lastIndex) setPage(currentPage + 1)
+            if (currentPage < count - 1) setPage(currentPage + 1)
+            else if (localZip != null) Toast.makeText(this, "已經到頭了~", Toast.LENGTH_SHORT).show()
             else openAdjacent(chapter?.next, false)
         } else {
             if (currentPage > 0) setPage(currentPage - 1)
+            else if (localZip != null) Toast.makeText(this, "已經到頭了~", Toast.LENGTH_SHORT).show()
             else openAdjacent(chapter?.prev, true)
         }
     }
 
     private fun openAdjacent(raw: String?, isPrevious: Boolean) {
+        if (localZip != null) {
+            Toast.makeText(this, "已到章節結尾", Toast.LENGTH_SHORT).show()
+            return
+        }
         val uuid = normalizeUuid(raw)
         if (uuid.isBlank()) {
             Toast.makeText(this, "已經到頭了~", Toast.LENGTH_SHORT).show()
@@ -199,6 +250,7 @@ class MangaReaderActivity : Activity() {
     }
 
     private fun saveProgress() {
+        if (localZip != null) return
         val current = chapter ?: return
         if (pathWord.isBlank() || pages.isEmpty()) return
         runCatching {
@@ -238,6 +290,12 @@ class MangaReaderActivity : Activity() {
         saveProgress()
     }
 
+    override fun onDestroy() {
+        localZip?.let { runCatching { it.close() } }
+        localZip = null
+        super.onDestroy()
+    }
+
     private inner class PageHolder(val image: ScaleImageView) : RecyclerView.ViewHolder(image)
 
     private inner class PageAdapter : RecyclerView.Adapter<PageHolder>() {
@@ -254,7 +312,6 @@ class MangaReaderActivity : Activity() {
 
         override fun onBindViewHolder(holder: PageHolder, position: Int) {
             val source = sourceIndexForDisplay(position)
-            val url = pages.getOrNull(source).orEmpty()
             holder.image.onTapRegion = { region -> onReaderTap(region) }
             holder.image.onImageError = {
                 Toast.makeText(
@@ -263,6 +320,21 @@ class MangaReaderActivity : Activity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+            if (localZip != null) {
+                val entryName = localEntries.getOrNull(source)
+                val bitmap = runCatching {
+                    val zip = localZip ?: return@runCatching null
+                    val entry = zip.getEntry(entryName) ?: return@runCatching null
+                    zip.getInputStream(entry).use { android.graphics.BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+                if (bitmap != null) {
+                    holder.image.setImageBitmap(bitmap)
+                } else {
+                    holder.image.setImageDrawable(null)
+                }
+                return
+            }
+            val url = pages.getOrNull(source).orEmpty()
             if (url.isNotBlank()) {
                 val imageUrl = resolution.wrap(url, quality)
                 val manager = Glide.with(this@MangaReaderActivity)
@@ -280,7 +352,7 @@ class MangaReaderActivity : Activity() {
             }
         }
 
-        override fun getItemCount(): Int = pages.size
+        override fun getItemCount(): Int = pageCount()
     }
 
     companion object {
@@ -289,5 +361,7 @@ class MangaReaderActivity : Activity() {
         const val EXTRA_COMIC_NAME = "comic_name"
         const val EXTRA_COVER = "cover"
         const val EXTRA_START_PAGE = "start_page"
+        const val EXTRA_ZIP_PATH = "zip_path"
+        const val EXTRA_CHAPTER_NAME = "chapter_name"
     }
 }

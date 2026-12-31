@@ -33,6 +33,16 @@ class MangaDetailActivity : Activity() {
         binding.detailBack.setOnClickListener { finish() }
         binding.detailRetry.setOnClickListener { loadDetail() }
         binding.detailContinue.setOnClickListener { openContinue() }
+        binding.detailDownload.setOnClickListener {
+            val group = detail?.groups?.firstOrNull { it.pathWord == selectedGroup }
+            startActivity(
+                Intent(this, MangaDownloadActivity::class.java)
+                    .putExtra(MangaDownloadActivity.EXTRA_PATH_WORD, pathWord)
+                    .putExtra(MangaDownloadActivity.EXTRA_COMIC_NAME, detail?.comic?.name.orEmpty())
+                    .putExtra(MangaDownloadActivity.EXTRA_GROUP, selectedGroup)
+                    .putExtra(MangaDownloadActivity.EXTRA_GROUP_NAME, group?.name ?: selectedGroup)
+            )
+        }
         if (pathWord.isBlank()) {
             showError("缺少漫畫代號")
             return
