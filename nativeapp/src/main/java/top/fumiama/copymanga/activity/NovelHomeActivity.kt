@@ -70,8 +70,8 @@ class NovelHomeActivity : Activity() {
                     binding.homeStatusBox.visibility = View.GONE
                     binding.homeScroll.visibility = View.VISIBLE
                     binding.homeContent.addView(buildLocalShelf())
-                    if (popular.isNotEmpty()) binding.homeContent.addView(buildSection("熱門", popular))
-                    if (latest.isNotEmpty()) binding.homeContent.addView(buildSection("最新更新", latest))
+                    if (popular.isNotEmpty()) binding.homeContent.addView(buildSection("熱門", popular, "-popular"))
+                    if (latest.isNotEmpty()) binding.homeContent.addView(buildSection("最新更新", latest, "-datetime_updated"))
                 }.onFailure {
                     binding.homeProgress.visibility = View.GONE
                     binding.homeStatus.text = it.message ?: "載入失敗"
@@ -111,9 +111,15 @@ class NovelHomeActivity : Activity() {
         return container
     }
 
-    private fun buildSection(title: String, books: List<NovelDiscoveryBook>): View {
+    private fun buildSection(title: String, books: List<NovelDiscoveryBook>, ordering: String): View {
         val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        container.addView(sectionHeader(title, null, null))
+        container.addView(sectionHeader(title, "更多 ›") {
+            startActivity(
+                Intent(this@NovelHomeActivity, NovelListActivity::class.java)
+                    .putExtra(NovelListActivity.EXTRA_TITLE, title)
+                    .putExtra(NovelListActivity.EXTRA_ORDERING, ordering)
+            )
+        })
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), 0, dp(4), 0)

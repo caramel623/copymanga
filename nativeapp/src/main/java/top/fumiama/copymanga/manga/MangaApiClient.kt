@@ -169,7 +169,42 @@ class MangaApiClient(private val context: Context) {
         return MangaModels.parseChapterDetail(results)
     }
 
-    fun novelBooks(ordering: String, limit: Int = 20, offset: Int = 0): List<NovelDiscoveryBook> {
+    fun comicList(source: String, offset: Int = 0, limit: Int = 20): Pair<List<MangaComic>, Int> {
+        val base = mapOf("limit" to limit.toString(), "offset" to offset.toString(), "platform" to "3")
+        val results = when (source) {
+            "rec" -> getResults(
+                "/api/v3/recs",
+                params = base + ("pos" to "3200102"),
+                cacheTtlMs = 10 * 60 * 1000L
+            )
+            "new" -> getResults(
+                "/api/v3/update/newest",
+                params = base + ("date" to ""),
+                cacheTtlMs = 10 * 60 * 1000L
+            )
+            "finish" -> getResults(
+                "/api/v3/comics",
+                params = base + mapOf("top" to "finish", "ordering" to "-datetime_updated", "free_type" to "1"),
+                cacheTtlMs = 10 * 60 * 1000L
+            )
+            "day", "week", "month" -> getResults(
+                "/api/v3/ranks",
+                params = base + mapOf("type" to "1", "date_type" to source, "audience_type" to "male"),
+                cacheTtlMs = 10 * 60 * 1000L
+            )
+            else -> getResults(
+                "/api/v3/comics",
+                params = base + mapOf("ordering" to "-popular", "free_type" to "1"),
+                cacheTtlMs = 10 * 60 * 1000L
+            )
+        }
+        return MangaModels.parseComicList(source, results)
+    }
+
+    fun novelBooks(ordering: String, limit: Int = 20, offset: Int = 0): List<NovelDiscoveryBook> =
+        novelBooksPage(ordering, limit, offset).first
+
+    fun novelBooksPage(ordering: String, limit: Int = 20, offset: Int = 0): Pair<List<NovelDiscoveryBook>, Int> {
         val results = getResults(
             "/api/v3/books",
             params = mapOf(
@@ -180,7 +215,7 @@ class MangaApiClient(private val context: Context) {
             ),
             cacheTtlMs = 10 * 60 * 1000L
         )
-        return MangaModels.parseNovelBooks(results)
+        return MangaModels.parseNovelBooks(results) to results.optInt("total", 0)
     }
 
     fun searchNovels(query: String, limit: Int = 20, offset: Int = 0): List<NovelDiscoveryBook> {

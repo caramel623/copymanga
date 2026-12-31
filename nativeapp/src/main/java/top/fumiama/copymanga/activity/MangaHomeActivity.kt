@@ -164,13 +164,32 @@ class MangaHomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(20), 0, 0)
         }
-        container.addView(TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(8))
+        }
+        header.addView(TextView(this).apply {
             text = section.title
             textSize = 18f
             setTextColor(getColor(R.color.text))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding(dp(16), 0, dp(16), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+        header.addView(TextView(this).apply {
+            text = "更多 ›"
+            textSize = 13f
+            setTextColor(getColor(R.color.accent))
+            setPadding(dp(8), dp(6), 0, dp(6))
+            setOnClickListener {
+                startActivity(
+                    Intent(this@MangaHomeActivity, MangaListActivity::class.java)
+                        .putExtra(MangaListActivity.EXTRA_TITLE, section.title)
+                        .putExtra(MangaListActivity.EXTRA_SOURCE, section.source)
+                )
+            }
+        })
+        container.addView(header)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), 0, dp(4), 0)

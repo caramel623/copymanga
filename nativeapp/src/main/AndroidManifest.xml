@@ -29,6 +29,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".activity.MangaSearchActivity" />
+        <activity android:name=".activity.MangaListActivity" />
         <activity android:name=".activity.MangaDetailActivity" />
         <activity android:name=".activity.MangaReaderActivity" />
         <activity android:name=".activity.MangaSettingsActivity" />
@@ -38,6 +39,7 @@
         <activity android:name=".activity.MangaLibraryActivity" />
         <activity android:name=".activity.NovelLibraryActivity" />
         <activity android:name=".activity.NovelHomeActivity" />
+        <activity android:name=".activity.NovelListActivity" />
         <activity android:name=".activity.NovelDetailActivity" />
         <activity android:name=".activity.NovelReaderActivity" />
     </application>

@@ -44,7 +44,7 @@ data class MangaChapter(
 
 data class MangaChapterDetail(val chapter: MangaChapter, val contents: List<String>)
 
-data class MangaHomeSection(val title: String, val comics: List<MangaComic>)
+data class MangaHomeSection(val title: String, val comics: List<MangaComic>, val source: String = "")
 
 data class MangaHome(val sections: List<MangaHomeSection>)
 
@@ -129,7 +129,7 @@ object MangaModels {
     }
 
     fun parseHome(results: JSONObject): MangaHome {
-        fun section(title: String, key: String): MangaHomeSection? {
+        fun section(title: String, key: String, source: String): MangaHomeSection? {
             val value = results.opt(key) ?: return null
             val items: List<JSONObject> = when (value) {
                 is JSONArray -> (0 until value.length()).mapNotNull { value.optJSONObject(it) }
@@ -147,18 +147,30 @@ object MangaModels {
                     else -> null
                 }
             }
-            return if (comics.isEmpty()) null else MangaHomeSection(title, comics)
+            return if (comics.isEmpty()) null else MangaHomeSection(title, comics, source)
         }
         val sections = listOfNotNull(
-            section("推薦", "recComics"),
-            section("熱門", "hotComics"),
-            section("最新", "newComics"),
-            section("完結", "finishComics"),
-            section("日排行", "rankDayComics"),
-            section("週排行", "rankWeekComics"),
-            section("月排行", "rankMonthComics")
+            section("推薦", "recComics", "rec"),
+            section("熱門", "hotComics", "hot"),
+            section("最新", "newComics", "new"),
+            section("完結", "finishComics", "finish"),
+            section("日排行", "rankDayComics", "day"),
+            section("週排行", "rankWeekComics", "week"),
+            section("月排行", "rankMonthComics", "month")
         )
         return MangaHome(sections)
+    }
+
+    fun parseComicList(source: String, results: JSONObject): Pair<List<MangaComic>, Int> {
+        val list = results.optJSONArray("list") ?: return emptyList<MangaComic>() to 0
+        val nested = source == "rec" || source == "new" || source == "day" || source == "week" || source == "month"
+        val comics = (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val target = if (nested) item.optJSONObject("comic") ?: item else item
+            parseComic(target)
+        }
+        val total = results.optInt("total", comics.size)
+        return comics to total
     }
 
     fun parseChapter(obj: JSONObject): MangaChapter = MangaChapter(
