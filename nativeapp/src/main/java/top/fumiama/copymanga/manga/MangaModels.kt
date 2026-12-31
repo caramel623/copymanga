@@ -173,6 +173,16 @@ object MangaModels {
         return comics to total
     }
 
+    fun parseBookshelfPage(results: JSONObject): Pair<List<MangaComic>, Int> {
+        val list = results.optJSONArray("list") ?: return emptyList<MangaComic>() to 0
+        val comics = (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val comic = item.optJSONObject("comic") ?: item
+            parseComic(comic)
+        }
+        return comics to results.optInt("total", 0)
+    }
+
     fun parseChapter(obj: JSONObject): MangaChapter = MangaChapter(
         uuid = obj.optString("uuid"),
         name = obj.optString("name"),

@@ -133,6 +133,22 @@ class MangaCoreTest {
     }
 
     @Test
+    fun parseBookshelfPageParsesNestedAndDirectAndTotal() {
+        val results = JSONObject()
+            .put("total", 120)
+            .put("list", org.json.JSONArray()
+                .put(JSONObject().put("comic", JSONObject().put("name", "Nested").put("path_word", "n")))
+                .put(JSONObject().put("name", "Direct").put("path_word", "d")))
+        val (comics, total) = MangaModels.parseBookshelfPage(results)
+        assertEquals(2, comics.size)
+        assertEquals("Nested", comics[0].name)
+        assertEquals("Direct", comics[1].name)
+        assertEquals(120, total)
+        val (_, missingTotal) = MangaModels.parseBookshelfPage(JSONObject().put("list", org.json.JSONArray()))
+        assertEquals(0, missingTotal)
+    }
+
+    @Test
     fun parseSearchComicsSupportsDirectAndWrappedItems() {
         val results = JSONObject().put("list", org.json.JSONArray()
             .put(JSONObject().put("name", "直接").put("path_word", "a"))
