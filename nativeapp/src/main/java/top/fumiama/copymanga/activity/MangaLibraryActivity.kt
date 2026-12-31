@@ -167,9 +167,16 @@ class MangaLibraryActivity : Activity() {
                 onlineLoading = false
                 binding.libraryLoadMore.isEnabled = true
                 result.onSuccess { (comics, total) ->
-                    onlineComics = if (reset) comics else (onlineComics + comics).distinctBy { it.pathWord }
-                    onlineTotal = total
-                    onlineHasMore = if (total > 0) onlineComics.size < total else comics.size >= PAGE_SIZE
+                    val page = MangaSorting.mergeShelfPage(
+                        existing = onlineComics,
+                        incoming = comics,
+                        total = total,
+                        pageSize = PAGE_SIZE,
+                        reset = reset
+                    )
+                    onlineComics = page.comics
+                    onlineTotal = page.total
+                    onlineHasMore = page.hasMore
                     onlineLoaded = true
                     renderOnline()
                 }.onFailure {

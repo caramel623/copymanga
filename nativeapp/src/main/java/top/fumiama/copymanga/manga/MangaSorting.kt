@@ -2,6 +2,12 @@ package top.fumiama.copymanga.manga
 
 import top.fumiama.copymanga.tool.MangaReadingRecord
 
+data class MangaShelfPageState(
+    val comics: List<MangaComic>,
+    val total: Int,
+    val hasMore: Boolean
+)
+
 object MangaSorting {
     const val SHELF_UPDATED = "-datetime_updated"
     const val SHELF_COLLECTED = "-datetime_modifier"
@@ -18,6 +24,21 @@ object MangaSorting {
             .thenBy { it.index }
             .thenBy { it.datetimeCreated }
         return if (descending) items.sortedWith(comparator.reversed()) else items.sortedWith(comparator)
+    }
+
+    fun mergeShelfPage(
+        existing: List<MangaComic>,
+        incoming: List<MangaComic>,
+        total: Int,
+        pageSize: Int,
+        reset: Boolean
+    ): MangaShelfPageState {
+        val base = if (reset) emptyList() else existing
+        val merged = (base + incoming).distinctBy { it.pathWord }
+        val growth = merged.size - base.size
+        val hasMore = (total <= 0 || merged.size < total) &&
+            incoming.size >= pageSize && growth > 0
+        return MangaShelfPageState(merged, total, hasMore)
     }
 
     fun sortHistory(records: List<MangaReadingRecord>, byUpdated: Boolean): List<MangaReadingRecord> =

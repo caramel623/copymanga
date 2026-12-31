@@ -42,6 +42,33 @@ class MangaSortingTest {
         assertEquals(listOf("c", "a", "b"), MangaSorting.sortHistory(records, true).map { it.pathWord })
     }
 
+    @Test
+    fun mergeShelfPageStopsOnNoGrowthOrPartialPage() {
+        val page = (1..30).map { comic("c$it") }
+        val duplicate = MangaSorting.mergeShelfPage(page, page, total = 100, pageSize = 30, reset = false)
+        assertEquals(30, duplicate.comics.size)
+        assertEquals(false, duplicate.hasMore)
+
+        val partial = MangaSorting.mergeShelfPage(emptyList(), page.take(5), total = 100, pageSize = 30, reset = true)
+        assertEquals(false, partial.hasMore)
+
+        val full = MangaSorting.mergeShelfPage(listOf(comic("old")), page, total = 100, pageSize = 30, reset = false)
+        assertEquals(31, full.comics.size)
+        assertEquals(true, full.hasMore)
+
+        val noTotal = MangaSorting.mergeShelfPage(emptyList(), page, total = 0, pageSize = 30, reset = true)
+        assertEquals(true, noTotal.hasMore)
+
+        val replaced = MangaSorting.mergeShelfPage(page, listOf(comic("new")), total = 0, pageSize = 30, reset = true)
+        assertEquals(listOf("new"), replaced.comics.map { it.pathWord })
+        assertEquals(false, replaced.hasMore)
+    }
+
+    private fun comic(path: String) = top.fumiama.copymanga.manga.MangaComic(
+        uuid = path, name = path, pathWord = path, cover = "", popular = 0,
+        author = "", status = "", themes = emptyList(), brief = "", lastChapterName = ""
+    )
+
     private fun chapter(order: Int, index: Int = 0) = MangaChapter(
         uuid = "u$order-$index",
         name = "c$order",
