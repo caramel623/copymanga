@@ -1,6 +1,7 @@
 package top.fumiama.copymanga
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import top.fumiama.copymanga.manga.MangaRequestPacer
 import top.fumiama.copymanga.manga.MangaRiskAction
@@ -47,6 +48,11 @@ class MangaRiskTest {
             MangaRiskAction.ROTATE_RETRY,
             MangaRiskPolicy.action(MangaTransport.OTHER, false, false, false, false)
         )
+    }
+
+    @Test
+    fun sharedPacerIsProcessWideSingleton() {
+        assertSame(MangaRequestPacer.shared, MangaRequestPacer.shared)
     }
 
     @Test

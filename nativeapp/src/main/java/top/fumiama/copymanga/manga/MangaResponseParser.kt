@@ -39,8 +39,11 @@ object MangaResponseParser {
     fun toException(httpStatus: Int?, code: Int?, message: String): MangaApiException {
         if (code == 210 || message.contains("破解") || message.contains("風控")) {
             val wait = parseWaitSeconds(message)
+            val nonRisk210Message = message.contains("已下架") ||
+                message.contains("已合併") || message.contains("已合并")
             val risk = message.contains("破解") || message.contains("風控") ||
-                message.contains("Expected available in", ignoreCase = true)
+                message.contains("Expected available in", ignoreCase = true) ||
+                (code == 210 && !nonRisk210Message)
             return MangaApiException(httpStatus, code, message, wait, risk)
         }
         return MangaApiException(httpStatus, code, message.ifBlank { "API 請求失敗" })

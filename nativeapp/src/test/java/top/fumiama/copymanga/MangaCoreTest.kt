@@ -53,6 +53,17 @@ class MangaCoreTest {
     }
 
     @Test
+    fun code210WithUnknownMessageIsRiskControlled() {
+        try {
+            MangaResponseParser.parseEnvelope("""{"code":210,"message":"請稍後再試"}""", 210)
+            org.junit.Assert.fail("expected 210 exception")
+        } catch (error: MangaApiException) {
+            assertEquals(210, error.code)
+            assertTrue(error.riskControlled)
+        }
+    }
+
+    @Test
     fun parseRemovedComicMessageIsNotRiskControl() {
         try {
             MangaResponseParser.parseEnvelope("""{"code":210,"message":"該作品已下架或已合併"}""", 200)

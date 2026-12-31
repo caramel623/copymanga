@@ -159,4 +159,8 @@ class MangaRequestPacer(
         }
         lastRequestAt = now()
     }
+
+    companion object {
+        val shared = MangaRequestPacer()
+    }
 }

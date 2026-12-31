@@ -19,7 +19,7 @@ class MangaApiClient(private val context: Context) {
     private val cache = MangaCache(File(appContext.filesDir, "manga-api-cache"))
     private val hostStore = MangaHostStore(appContext)
     private val riskStore = MangaRiskStore(appContext)
-    private val pacer = MangaRequestPacer()
+    private val pacer = MangaRequestPacer.shared
 
     private fun settings() = PropertiesTools(File(appContext.filesDir, "settings.properties"))
 
